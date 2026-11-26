@@ -109,6 +109,81 @@ html[data-bgphoto] body::before { display: none; }
 
 .accent-ring:focus { outline: none; box-shadow: 0 0 0 3px rgb(var(--indigo-500) / 0.35); }
 
+/* Personnel: independent list and editor panes, scoped to this dialog only. */
+.people-modal.lc-pop { max-width: 1440px; }
+.people-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 32px; height: 100%; min-height: 0; }
+.people-directory, .people-editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.people-directory > :not(#peopleList) { flex-shrink: 0; }
+.people-modal #peopleTitle { font-size: 1.5rem; }
+.people-modal #peopleFormTitle { font-size: 1.125rem; overflow-wrap: anywhere; }
+.people-modal #peopleList { flex: 1; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.people-directory > .people-requests { flex-shrink: 1; max-height: 30%; min-height: 100px; overflow: auto; overscroll-behavior: contain; }
+.people-form-card { min-height: 0; padding: 24px; overflow: auto; overscroll-behavior: contain; margin-top: 100px; }
+.people-modal #personForm label { min-width: 0; font-size: .875rem; }
+.people-modal input:not([type="checkbox"]), .people-modal select { min-width: 0; min-height: 44px; font-size: 1rem; }
+.people-modal .people-card { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; overflow-wrap: anywhere; }
+.people-name { width: 100%; font-size: 1rem; font-weight: 600; }
+.people-actions { flex-wrap: wrap; }
+.people-modal .people-actions button { font-size: .875rem; min-height: 32px; }
+.people-footer { justify-content: flex-end; flex-shrink: 0; margin-top: auto; }
+
+@media (min-width: 1400px) {
+  .people-modal #peopleList .people-card { flex-direction: row; align-items: center; }
+  .people-modal #peopleList .people-card > :first-child { flex: 1; }
+  .people-modal #peopleList .people-actions { flex-wrap: nowrap; }
+  .people-modal #peopleList .people-actions button { white-space: nowrap; }
+  /* Linking adds an extra action; allow it to wrap without squeezing the name. */
+  .people-modal #peopleList .people-actions:has([data-link-person]) { flex-wrap: wrap; justify-content: flex-end; max-width: 65%; }
+}
+
+@media (min-width: 1024px) {
+  .people-modal.lc-pop {
+    height: min(840px, calc(100vh - 64px));
+    height: min(840px, calc(100dvh - 64px));
+    max-height: none;
+    overflow: hidden;
+  }
+}
+@media (max-width: 1023px) {
+  .people-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; height: auto; }
+  .people-modal #peopleList { flex: none; max-height: 40vh; }
+  .people-directory > .people-requests { max-height: 25vh; }
+  .people-form-card { overflow: visible; padding: 16px; margin-top: 0; }
+}
+
+/* Administration users: list on the left, creation form and close on the right. */
+.admin-users-modal.lc-pop { max-width: 1440px; }
+.admin-users-modal > h2 { font-size: 1.5rem; }
+.admin-users-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 32px; height: 100%; min-height: 0; }
+.admin-users-list { min-width: 0; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.admin-user-editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.admin-user-form-card { min-height: 0; padding: 24px; overflow: auto; overscroll-behavior: contain; }
+.admin-users-modal #newUserTitle { font-size: 1.125rem; }
+.admin-users-modal #newUserForm label { min-width: 0; font-size: .875rem; }
+.admin-users-modal #newUserForm input, .admin-users-modal #newUserForm select { min-width: 0; min-height: 44px; font-size: 1rem; }
+.admin-user-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.admin-user-card b { font-size: 1rem; }
+.admin-user-actions { min-width: 0; }
+.admin-users-modal .admin-user-actions select { min-width: 0; max-width: 100% !important; flex-shrink: 1; }
+.admin-users-modal .admin-user-actions button, .admin-users-modal .admin-user-actions select { font-size: .875rem; min-height: 32px; }
+.admin-user-actions button { white-space: nowrap; }
+.admin-users-footer { display: flex; justify-content: flex-end; flex-shrink: 0; margin-top: auto; }
+@media (min-width: 1024px) {
+  .admin-users-modal.lc-pop { display: flex; flex-direction: column; height: min(840px, calc(100vh - 64px)); height: min(840px, calc(100dvh - 64px)); max-height: none; overflow: hidden; }
+  .admin-users-modal > :not(#admBody) { flex-shrink: 0; }
+  .admin-users-modal #admBody { flex: 1; min-height: 0; }
+}
+@media (min-width: 1400px) {
+  .admin-user-card { flex-direction: row; align-items: center; justify-content: space-between; }
+  .admin-user-card > :first-child { flex: 1; }
+  .admin-user-actions { flex-wrap: nowrap; max-width: 70%; }
+}
+@media (max-width: 1023px) {
+  .admin-users-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; height: auto; }
+  .admin-users-list { max-height: 40vh; }
+  .admin-user-form-card { overflow: visible; padding: 16px; }
+}
+
 @keyframes fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 .animate-fade-in { animation: fade-in .25s ease-out; }
 

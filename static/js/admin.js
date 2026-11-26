@@ -37,7 +37,8 @@ function admRender() {
   modal(`<h2 class="font-display text-lg font-bold mb-3">Администрирование</h2>
     <div class="flex flex-wrap gap-2 mb-4">${tabBtn('users', 'Пользователи')}${tabBtn('roles', 'Роли и права')}${tabBtn('games', '🎮 Игры')}</div>
     <div id="admBody">${ADM.tab === 'roles' ? admRolesHtml() : ADM.tab === 'games' ? admGamesHtml() : admUsersHtml()}</div>
-    <div class="flex items-center gap-2 pt-4"><button type="button" class="cancel ${btnGhost}">Закрыть</button></div>`, { wide: ADM.tab === 'roles' || ADM.tab === 'games' });
+    ${ADM.tab === 'users' ? '' : `<div class="flex items-center gap-2 pt-4"><button type="button" class="cancel ${btnGhost}">Закрыть</button></div>`}`, { wide: ADM.tab === 'roles' || ADM.tab === 'games' });
+  if (ADM.tab === 'users') $('#modal .lc-pop').classList.add('admin-users-modal');
   document.querySelectorAll('[data-admtab]').forEach((b) => { b.onclick = () => { ADM.tab = b.dataset.admtab; admRender(); }; });
   if (ADM.tab === 'roles') admWireRoles(); else if (ADM.tab === 'games') admWireGames(); else admWireUsers();
 }
@@ -49,17 +50,18 @@ function admRoleOptions(selected) {
 }
 
 function admUsersHtml() {
-  return `<div class="space-y-2 mb-5 max-h-72 overflow-auto pr-1">
+  return `<div class="admin-users-layout">
+    <div class="admin-users-list space-y-2 overflow-auto pr-1" aria-label="Пользователи">
       ${ADM.users.map((u) => {
         const me = u.id === CURRENT_USER.id;
         const role = ADM.roles.find((r) => r.key === u.role);
         const stronger = role && !admCovers(role);           // роль шире ваших прав — её обладателя трогать нельзя
-        return `<div class="rounded-xl border border-slate-700/50 bg-slate-800/30 p-3" style="display:grid; gap:.5rem">
+        return `<div class="admin-user-card rounded-xl border border-slate-700/50 bg-slate-800/30 p-3">
         <span class="text-sm flex items-center gap-2 flex-wrap" style="min-width:0">
           <b class="font-semibold" style="overflow-wrap:anywhere" title="Логин">${esc(u.username)}</b>${admRoleBadge(u)}${me ? '<span class="text-[11px] text-slate-500">это вы</span>' : ''}
           ${u.must_change_password ? '<span class="text-[11px] text-amber-300">ожидает смены пароля</span>' : ''}
         </span>
-        <span class="flex items-center gap-1.5 flex-wrap">
+        <span class="admin-user-actions flex items-center gap-1.5 flex-wrap">
           <select data-role-select="${u.id}" class="rounded-lg px-2 py-1 text-xs" style="width:auto; max-width:16rem" ${me || stronger ? 'disabled' : ''}>${admRoleOptions(u.role)}</select>
           <button data-reset="${u.id}" class="${btnGhost} !py-1 !px-2 text-xs" ${stronger ? 'disabled' : ''}>Сбросить пароль</button>
           <button data-remove="${u.id}" class="${btnDanger} !py-1 !px-2 text-xs" ${me || stronger ? 'disabled' : ''}>Удалить</button>
@@ -68,8 +70,9 @@ function admUsersHtml() {
       }).join('') || '<p class="text-sm text-slate-500">Пользователей нет</p>'}
     </div>
 
-    <div class="rounded-2xl border border-slate-700/60 bg-slate-800/30 p-4">
-      <b class="text-sm block mb-3">Добавить пользователя</b>
+    <section class="admin-user-editor" aria-labelledby="newUserTitle">
+    <div class="admin-user-form-card rounded-2xl border border-slate-700/60 bg-slate-800/30 p-4">
+      <b id="newUserTitle" class="text-sm block mb-3">Добавить пользователя</b>
       <form id="newUserForm" class="space-y-3">
         <div class="grid grid-cols-2 gap-3">
           <label class="${labelCls}">Логин<input name="username" required minlength="3" class="${fieldCls}"></label>
@@ -80,6 +83,9 @@ function admUsersHtml() {
         <div id="newUserError" class="hidden rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"></div>
         <button class="${btnPrimary}">Создать</button>
       </form>
+    </div>
+    <div class="admin-users-footer pt-4"><button type="button" class="cancel ${btnGhost}">Закрыть</button></div>
+    </section>
     </div>`;
 }
 

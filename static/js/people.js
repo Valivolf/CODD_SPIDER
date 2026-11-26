@@ -23,13 +23,15 @@ async function openPeoplePanel() {
   // Выбранная заявка из бота: ждём, к чьей карточке диспетчер добавит её VK ID.
   let linkTarget = null; // { vk_id, name }
 
-  modal(`<h2 class="font-display text-lg font-bold mb-4">Персонал</h2>
+  modal(`<div class="people-layout">
+    <section class="people-directory" aria-labelledby="peopleTitle">
+    <h2 id="peopleTitle" class="font-display text-lg font-bold mb-4">Персонал</h2>
 
-    ${joinRequests.length ? `<div class="rounded-2xl border border-slate-700/60 bg-slate-800/30 p-4 mb-5">
+    ${joinRequests.length ? `<div class="people-requests rounded-2xl border border-slate-700/60 bg-slate-800/30 p-4 mb-5">
       <b class="text-sm block mb-1">Заявки из бота</b>
       <p class="text-xs text-slate-400 mb-3">Человек написал боту, но его VK ID ещё не привязан. Нажмите «Привязать к карточке» и выберите его в списке ниже.</p>
       <div class="space-y-2">
-        ${joinRequests.map((r) => `<div class="rounded-xl border border-slate-700/50 bg-slate-800/30 p-3 flex items-center justify-between gap-2">
+        ${joinRequests.map((r) => `<div class="people-card rounded-xl border border-slate-700/50 bg-slate-800/30 p-3 flex items-center justify-between gap-2">
           <span class="text-sm flex items-center gap-2 min-w-0 flex-wrap">
             <span class="truncate">${esc(r.vk_name || 'Без имени')}</span>
             <span class="text-xs text-indigo-300 select-all">VK ${r.vk_id}</span>
@@ -37,7 +39,7 @@ async function openPeoplePanel() {
               ? '<span class="text-[11px] text-rose-300">заблокирован</span>'
               : `<span class="text-[11px] text-slate-500">${fmtRequestedAt(r.requested_at)}</span>`}
           </span>
-          <span class="flex items-center gap-1.5 shrink-0">
+          <span class="people-actions flex items-center gap-1.5 shrink-0">
             ${r.status === 'pending'
               ? `<button data-link-request="${r.vk_id}" data-name="${esc(r.vk_name || '')}" class="${btnPrimary} !py-1 !px-2 text-xs">Привязать к карточке</button>
                  <button data-block-request="${r.vk_id}" class="${btnDanger} !py-1 !px-2 text-xs">Заблокировать</button>`
@@ -47,11 +49,13 @@ async function openPeoplePanel() {
       </div>
     </div>` : ''}
 
-    <input id="peopleSearch" type="search" autocomplete="off" placeholder="Поиск по ФИО, телефону, VK ID, примечанию…" class="${fieldCls} mb-3">
+    <input id="peopleSearch" type="search" autocomplete="off" aria-label="Поиск персонала" placeholder="Поиск по ФИО, телефону, VK ID, примечанию…" class="${fieldCls} mb-3">
     <div id="linkBanner" class="hidden rounded-xl border border-indigo-400/40 bg-indigo-500/10 px-3 py-2 mb-3"></div>
-    <div id="peopleList" class="space-y-2 mb-5 max-h-72 overflow-auto pr-1"></div>
+    <div id="peopleList" class="space-y-2 overflow-auto pr-1"></div>
+    </section>
 
-    <div class="rounded-2xl border border-slate-700/60 bg-slate-800/30 p-4">
+    <section class="people-editor" aria-labelledby="peopleFormTitle">
+    <div class="people-form-card rounded-2xl border border-slate-700/60 bg-slate-800/30 p-4">
       <b class="text-sm block mb-3" id="peopleFormTitle">Добавить человека</b>
       <form id="personForm" class="space-y-3">
         <input type="hidden" name="id">
@@ -80,9 +84,12 @@ async function openPeoplePanel() {
       </form>
     </div>
 
-    <div class="flex items-center gap-2 pt-4">
+    <div class="people-footer flex items-center gap-2 pt-4">
       <button type="button" class="cancel ${btnGhost}">Закрыть</button>
+    </div>
+    </section>
     </div>`);
+  $('#modal .lc-pop').classList.add('people-modal');
 
   const form = $('#personForm');
   const resetForm = () => {
@@ -96,15 +103,15 @@ async function openPeoplePanel() {
   // ---- список с поиском (слова — в любом порядке: «иван петров» найдёт «Петров Иван»)
   const hay = (p) => [p.full_name, personRoleLabel(p), p.phone, p.vk_id ? `vk ${p.vk_id}` : '', p.notes, p.active ? '' : 'неактивен']
     .filter(Boolean).join(' ').toLowerCase();
-  const rowHtml = (p) => `<div class="rounded-xl border ${linkTarget && !p.vk_id ? 'border-indigo-400/40' : 'border-slate-700/50'} bg-slate-800/30 p-3 flex items-center justify-between gap-2">
+  const rowHtml = (p) => `<div class="people-card rounded-xl border ${linkTarget && !p.vk_id ? 'border-indigo-400/40' : 'border-slate-700/50'} bg-slate-800/30 p-3 flex items-center justify-between gap-2">
         <span class="text-sm flex items-center gap-2 min-w-0 flex-wrap">
-          <span class="truncate">${esc(p.full_name)}</span>
+          <span class="people-name">${esc(p.full_name)}</span>
           <span class="rounded-full bg-slate-700/60 text-slate-300 text-[11px] font-medium px-2 py-0.5">${personRoleLabel(p)}</span>
           ${p.phone ? `<span class="text-xs text-slate-400">${esc(p.phone)}</span>` : ''}
           ${p.vk_id ? `<span class="text-xs text-indigo-300">VK ${esc(p.vk_id)}</span>` : ''}
           ${!p.active ? '<span class="text-[11px] text-slate-500">неактивен</span>' : ''}
         </span>
-        <span class="flex items-center gap-1.5 shrink-0">
+        <span class="people-actions flex items-center gap-1.5 shrink-0">
           ${linkTarget ? `<button data-link-person="${p.id}" class="${btnPrimary} !py-1 !px-2 text-xs">${p.vk_id ? 'Заменить ID' : 'Добавить ID сюда'}</button>` : ''}
           <button data-person-tasks="${p.id}" class="${btnGhost} !py-1 !px-2 text-xs">Задания</button>
           <button data-absence="${p.id}" class="${btnGhost} !py-1 !px-2 text-xs">Отсутствия</button>

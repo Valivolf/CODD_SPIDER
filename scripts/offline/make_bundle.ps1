@@ -86,16 +86,6 @@ function Build-AppBundle {
         exit 1
     }
 
-    # Update local containers if already running on this machine (without robot/ai profiles)
-    cmd /c "docker inspect lan-calendar >nul 2>nul"
-    if ($LASTEXITCODE -eq 0) {
-        if (Test-Path (Join-Path $RepoRoot "docker\docker-compose.local.yml")) {
-            docker compose -f docker/docker-compose.yml -f docker/docker-compose.local.yml up -d --no-build lan-calendar codd-bot
-        } else {
-            docker compose -f docker/docker-compose.yml up -d --no-build lan-calendar codd-bot
-        }
-    }
-
     Write-Host "[app 2/3] Saving image lan-calendar:latest..." -ForegroundColor Cyan
     docker save -o (Join-Path $B "lan-calendar.tar") lan-calendar:latest
     if ($LASTEXITCODE -ne 0) {
@@ -160,9 +150,21 @@ sha256sum `$files > SHA256SUMS
 tar -C /out -cf "/out/$ArchiveName" lan-calendar-app
 "@
 
-    $LinuxCmdClean = $LinuxCmd -replace "`r", ""
-    docker run --rm -v "${OutDir}:/out" lan-calendar:latest sh -c $LinuxCmdClean
-    if ($LASTEXITCODE -ne 0) {
+    # The final comment absorbs the CRLF appended by Windows PowerShell's pipe.
+    $LinuxCmdClean = ($LinuxCmd -replace "`r", "") + "`n# end"
+    # Pass shell code over stdin: Windows PowerShell can strip embedded quotes
+    # when a multiline script is passed as a native command-line argument.
+    $PreviousOutputEncoding = $OutputEncoding
+    try {
+        $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+        # Normalize stdin as well: some Windows hosts prepend a BOM despite
+        # OutputEncoding. Only this fixed wrapper is passed on the command line.
+        $LinuxCmdClean | docker run --rm -i -v "${OutDir}:/out" lan-calendar:latest sh -c "sed '1s/^\xEF\xBB\xBF//;s/\r$//' | sh -s"
+        $PackageExitCode = $LASTEXITCODE
+    } finally {
+        $OutputEncoding = $PreviousOutputEncoding
+    }
+    if ($PackageExitCode -ne 0) {
         Write-Host "ERROR: Failed to finalize update archive inside container" -ForegroundColor Red
         exit 1
     }
