@@ -113,12 +113,13 @@ async function eqReloadPoints() {
 // ---------- карточка комплекса
 
 async function eqPointCard(pointId) {
-  let d; let panels = [];
+  let d; let panels = []; let inventoryCard = null;
   try {
     await eqLoadMeta();
-    [d, panels] = await Promise.all([
+    [d, panels, inventoryCard] = await Promise.all([
       Api.get('/api/equipment/points/' + encodeURIComponent(pointId)),
       can('warehouse.view') ? Api.get('/api/solar-panels?linked=no') : Promise.resolve([]),
+      can('accounting.view') ? Api.get(`/api/accounting/inventory-card?point_id=${encodeURIComponent(pointId)}`) : Promise.resolve(null),
     ]);
   } catch (e) { alert(e.message); return; }
   const today = new Date().toISOString().slice(0, 10);
@@ -132,6 +133,17 @@ async function eqPointCard(pointId) {
         <select id="pcPanelSel" class="${fieldCls} !w-auto !py-1 text-xs">${eqOptions(panels, 'id', 'panel_number', '', 'Выберите свободную панель')}</select>
         <button data-perm="warehouse.edit" id="pcLink" class="${btnGhost} !py-1 !px-2 text-xs">Привязать</button>` : ''}
     </div>
+    ${inventoryCard ? `<section class="rounded-xl border border-slate-700/50 bg-slate-800/20 p-3 mb-4">
+      <h3 class="text-sm font-bold">Учётная карточка (ф. 0504031)</h3>
+      <p class="text-xs text-slate-500 mt-1 mb-2">${inventoryCard.filled
+        ? `Карточка заполнена${inventoryCard.updated_by ? ` · изменил: ${esc(inventoryCard.updated_by)}` : ''}. Доступна для редактирования, отчётов и печати.`
+        : 'Карточка не заполнена. Заполните её по форме 0504031 — данные понадобятся для отчётов и печати.'}</p>
+      ${InventoryCard.viewHtml(inventoryCard)}
+      <div class="flex flex-wrap gap-2">
+        ${can('accounting.edit') ? `<button type="button" id="pcInventoryCard" class="${btnPrimary} !py-1.5 !px-3 text-xs">✎ ${inventoryCard.filled ? 'редактировать' : 'заполнить'} карточку (ф. 0504031)</button>` : ''}
+        <button type="button" id="pcInventoryWord" class="${btnGhost} !py-1.5 !px-3 text-xs" ${inventoryCard.filled ? '' : 'disabled'}>↧ карточка → Word</button>
+      </div>
+    </section>` : ''}
     <div class="flex items-center justify-between mb-2"><b class="text-sm">Установленное оборудование</b>
       <span class="flex gap-1.5">${d.equipment.some((x) => x.category_kind === 'sim') ? '' : `<button data-perm="warehouse.edit,equipment.move" id="pcSimNew" class="${btnGhost} !py-1.5 !px-3 text-xs">💳 Указать SIM</button>`}
       <button data-perm="warehouse.edit,equipment.move" id="pcAttach" class="${btnPrimary} !py-1.5 !px-3 text-xs">+ Установить</button></span></div>
@@ -160,6 +172,12 @@ async function eqPointCard(pointId) {
   const reopen = () => eqPointCard(pointId);
   const fail = (err) => { $('#pcMsg').innerHTML = eqNote(err.message, 'err'); };
   const act = async (fn) => { try { await fn(); await reopen(); } catch (err) { fail(err); } };
+  if ($('#pcInventoryCard')) $('#pcInventoryCard').onclick = () => InventoryCard.open(pointId, {
+    initial: inventoryCard,
+    onClose: reopen,
+    onSaved: reopen,
+  });
+  if ($('#pcInventoryWord')) $('#pcInventoryWord').onclick = () => InventoryCard.exportWord(inventoryCard);
   if ($('#pcUnlink')) $('#pcUnlink').onclick = () => act(() => Api.post(`/api/equipment/points/${encodeURIComponent(pointId)}/link-panel`, { panel_id: null }));
   if ($('#pcLink')) $('#pcLink').onclick = () => { const v = $('#pcPanelSel').value; if (!v) { fail(new Error('Выберите панель')); return; } act(() => Api.post(`/api/equipment/points/${encodeURIComponent(pointId)}/link-panel`, { panel_id: +v })); };
   $('#pcNote').onsubmit = (e) => {

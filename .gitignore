@@ -28,3 +28,4 @@ agent/dist/
 agent/resources/llama/*.zip
 *.exe
 *.pkg
+deploy.txt

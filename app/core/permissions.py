@@ -215,6 +215,8 @@ _R = re.compile
 G, W = {"GET", "HEAD"}, {"POST", "PUT", "PATCH", "DELETE"}
 
 RULES: list[tuple[Optional[set], re.Pattern, tuple, str]] = [
+    (G, _R(r"^/api/accounting/inventory-card$"), ("accounting.view",), "Учётная карточка 0504031: чтение"),
+    (W, _R(r"^/api/accounting/inventory-card$"), ("accounting.edit",), "Учётная карточка 0504031: изменение"),
     # вход, свой пароль, политика, состояние здоровья контейнера
     (None, _R(r"^/api/auth(/|$)"), (PUBLIC,), "вход и смена своего пароля"),
     (None, _R(r"^/api/security/policy$"), (PUBLIC,), "политика паролей для форм"),

@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="{{ asset_url('static/apple-touch-icon.png') }}">
 <link rel="stylesheet" href="{{ asset_url('static/css/tailwind.min.css') }}">
 <link rel="stylesheet" href="{{ asset_url('static/css/theme.css') }}">
+{% if accounting_mode %}<link rel="stylesheet" href="{{ asset_url('static/css/inventory_card.css') }}">{% endif %}
 <script>
   try {
     var d = document.documentElement, t = localStorage.getItem('theme'), m = localStorage.getItem('themeMode'), v = localStorage.getItem('themeVars');
@@ -76,6 +77,7 @@
 <script src="{{ asset_url('static/js/ui.js') }}"></script>
 <script src="{{ asset_url('static/js/point_card.js') }}"></script>
 {% if accounting_mode %}
+<script src="{{ asset_url('static/js/inventory_card.js') }}"></script>
 <script src="{{ asset_url('static/js/accounting.js') }}"></script>
 {% else %}
 <script src="{{ asset_url('static/js/chat.js') }}"></script>

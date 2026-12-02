@@ -455,6 +455,18 @@ async def init_db() -> None:
         ):
             await _ensure_column(conn, "points", col, ddl)
 
+        # Separate accounting inventory card (form 0504031). It belongs to
+        # one APK and has its own revision, independently of technical fields.
+        await conn.execute(
+            """create table if not exists accounting_inventory_cards (
+                point_id text primary key references points(id) on delete cascade on update cascade,
+                payload text not null,
+                revision integer not null default 1,
+                updated_at text not null,
+                updated_by text not null default ''
+            )"""
+        )
+
         # Free-form, colour-tagged categories for points ("АПК") — same
         # get-or-create-by-name pattern as the Sklad warehouse app's
         # complex_categories: типed freely on the point form, a new name
@@ -1680,6 +1692,7 @@ _POINT_ID_REFERENCES = [
     ("demontage_requests", "point_id"), ("equipment", "point_id"), ("equipment", "removed_point_id"),
     ("equipment_history", "point_id"), ("solar_panels", "point_id"), ("warehouse_items", "point_id"),
     ("forms_import_rows", "point_id"), ("apk_group_points", "point_id"), ("point_files", "point_id"),
+    ("accounting_inventory_cards", "point_id"),
 ]
 
 

@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 _FILL_FIELDS = ["address", "description", "lat", "lon", "inventory_number", "sim_number", "ip_address", "port", "notes",
                 "login", "password", "verification_valid_until", "power_source", "category_id"]
 # Таблицы, где у комплекса может быть только одна запись: при конфликте остаётся запись основного комплекса.
-_ONE_PER_POINT = {"warehouse_items", "point_sim_links", "solar_panels"}
+_ONE_PER_POINT = {"warehouse_items", "point_sim_links", "solar_panels", "accounting_inventory_cards"}
 _EXTRA_REFERENCES = [("point_components", "point_id"), ("chat_messages", "point_id"), ("point_sim_links", "point_id")]
 
 
@@ -119,6 +119,19 @@ async def merge(base_id: str, dup_ids: list[str]) -> dict[str, Any]:
             cur = await conn.execute("select 1 from points where id = ?", (dup,))
             if not await cur.fetchone():
                 continue
+            # Form 0504031 is one document per APK. Move it when only the
+            # duplicate has one; refuse the merge when both APKs have
+            # different cards instead of silently discarding either document.
+            cur = await conn.execute(
+                "select point_id, payload from accounting_inventory_cards where point_id in (?, ?)",
+                (base_id, dup),
+            )
+            cards = {row[0]: row[1] for row in await cur.fetchall()}
+            if base_id in cards and dup in cards and cards[base_id] != cards[dup]:
+                raise ValueError(
+                    f"Нельзя объединить <{dup}> с <{base_id}>: у обоих АПК заполнены разные карточки формы 0504031. "
+                    "Сначала разберите конфликт; ничего не сохранено."
+                )
             # Move accounting values before deleting a duplicate. A conflict rolls back
             # this entire merge, including any earlier duplicates in the same call.
             cur = await conn.execute(

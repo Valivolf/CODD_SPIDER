@@ -1,27 +1,73 @@
 // Shared accounting UI for /apk and the retained /accounting route.
 // Uses only the existing point fields, photo and file APIs. No technical requests.
 const Accounting = (() => {
-  let root, rows = [], total = 0, query = '', listSeq = 0;
+  let root, rows = [], total = 0, query = '', listSeq = 0, includeAll = false;
   let dirty = false, saving = false, timer;
+  let openedId = '';
+  const inventoryCards = new Map();
   const selected = new Set();
   let exporting = false;
   const pageSize = 50;
   const editable = () => ['accounting', 'admin'].includes(CURRENT_USER?.role) && can('accounting.edit');
   const message = (el, text) => { if (el) el.textContent = text; };
 
+  function inventorySummary(p) {
+    const data = inventoryCards.get(p.id);
+    if (!data || data.loading) return '<div class="inv-card-summary"><p>Загружаем сведения карточки…</p></div>';
+    if (data.error) return `<div class="inv-card-summary"><p class="text-rose-500">${esc(data.error)}</p><button type="button" data-inv-retry="${esc(p.id)}" class="${btnGhost} !py-1 !px-3 text-xs">Повторить</button></div>`;
+    const filledText = data.filled
+      ? `Карточка заполнена${data.updated_by ? ` · изменил: ${esc(data.updated_by)}` : ''}. Данные доступны для отчётов и печати.`
+      : 'Карточка не заполнена. Заполните её по форме 0504031 — данные понадобятся для отчётов и печати.';
+    const formButton = data.filled ? 'редактировать карточку (ф. 0504031)' : 'заполнить карточку (ф. 0504031)';
+    return `<div class="inv-card-summary">
+      <h3>Инвентарная карта</h3>
+      <div class="inv-card-summary-grid">
+        <span>Инвентарный номер: <b>${esc(p.accounting_inventory || p.inventory_number || '—')}</b></span>
+        <span>Наименование: <b>${esc(p.accounting_name || '—')}</b></span>
+        <span>АПК: <b>${esc(p.id)}</b></span>
+        <span>Адрес: <b>${esc(p.address || '—')}</b></span>
+      </div>
+      <div class="inv-card-summary-actions">
+        <button type="button" data-acc-edit="${esc(p.id)}" class="${btnGhost} !py-1 !px-3 text-xs">Открыть карточку комплекса</button>
+      </div>
+      <h3>Учётная карточка (ф. 0504031)</h3>
+      <p>${filledText}</p>
+      ${InventoryCard.viewHtml(data, { compact: true })}
+      <div class="inv-card-summary-actions">
+        ${editable() ? `<button type="button" data-inv-open="${esc(p.id)}" class="${btnPrimary} !py-1 !px-3 text-xs">✎ ${formButton}</button>` : ''}
+        <button type="button" data-inv-word="${esc(p.id)}" class="${btnGhost} !py-1 !px-3 text-xs" ${data.filled ? '' : 'disabled'}>↧ карточка → Word</button>
+      </div>
+    </div>`;
+  }
+
   function rowHtml(p) {
-    return `<article data-brick="${esc(p.id)}" class="rounded-xl border border-slate-700/50 bg-slate-800/30 p-3 flex flex-col gap-2">
-      <div class="flex items-start justify-between gap-2">
+    const opened = openedId === p.id;
+    return `<article data-brick="${esc(p.id)}" data-no-brick class="rounded-xl border border-slate-700/50 bg-slate-800/30 p-3 flex flex-col gap-2">
+      <div class="flex items-start justify-between gap-2 cursor-pointer" data-acc-toggle="${esc(p.id)}" aria-expanded="${opened}">
         <label class="shrink-0" title="Выбрать для выгрузки"><input type="checkbox" data-acc-select="${esc(p.id)}" aria-label="Выбрать АПК ${esc(p.id)}" ${selected.has(p.id) ? 'checked' : ''}></label>
         <div class="min-w-0 flex-1">
-          <button type="button" data-acc-open="${esc(p.id)}" class="text-left text-sm font-semibold break-all">${esc(p.id)}</button>
-          <span class="text-xs text-slate-400 break-all"> · инв. ${esc(p.accounting_inventory || '—')}</span>
-          <div class="text-sm font-semibold break-words">${esc(p.accounting_name || 'Бухгалтерское название не указано')}</div>
+          <div class="text-left text-sm font-semibold break-all">АПК ${esc(p.id)}</div>
+          <span class="text-xs text-slate-400 break-all">инв. № ${esc(p.accounting_inventory || p.inventory_number || '—')}</span>
+          <div class="text-sm font-semibold break-words">${esc(p.accounting_name || 'Наименование не указано')}</div>
           <div class="text-xs text-slate-400 break-words">${esc(p.address || 'Адрес не указан')}</div>
         </div>
-        <button type="button" data-acc-open="${esc(p.id)}" class="${btnGhost} !py-1 !px-2 text-xs" title="Открыть карточку АПК">🗂</button>
+        <button type="button" data-acc-toggle="${esc(p.id)}" class="${btnGhost} !py-1 !px-2 text-xs whitespace-nowrap">${opened ? 'Свернуть' : 'Открыть'}</button>
       </div>
+      ${opened ? inventorySummary(p) : ''}
     </article>`;
+  }
+
+  async function loadInventoryCard(id, force = false) {
+    if (!force && inventoryCards.has(id) && !inventoryCards.get(id).error) return;
+    inventoryCards.set(id, { loading: true });
+    renderRows();
+    try {
+      const data = await Api.get(`/api/accounting/inventory-card?point_id=${encodeURIComponent(id)}`);
+      inventoryCards.set(id, data);
+    } catch (e) {
+      inventoryCards.set(id, { error: e.message });
+    }
+    renderRows();
   }
 
   function renderRows() {
@@ -78,7 +124,7 @@ const Accounting = (() => {
     const more = root.querySelector('[data-acc-more]');
     more.disabled = true;
     try {
-      const data = await Api.getPage(`/api/accounting/points?q=${encodeURIComponent(query)}&limit=${pageSize}&offset=${offset}`);
+      const data = await Api.getPage(`/api/accounting/points?q=${encodeURIComponent(query)}&limit=${pageSize}&offset=${offset}${includeAll ? '&all=true' : ''}`);
       if (seq !== listSeq) return;
       rows = append ? [...rows, ...data.items] : data.items;
       total = data.total;
@@ -88,13 +134,14 @@ const Accounting = (() => {
     } finally { if (seq === listSeq) more.disabled = false; }
   }
 
-  async function mount(container) {
+  async function mount(container, options = {}) {
     root = container;
+    includeAll = !!options.includeAll;
     root.classList.add('glass', 'rounded-3xl', 'shadow-xl');
     root.innerHTML = `<div class="flex flex-wrap items-center gap-2 mb-4">
-        <span class="${btnPrimary}">📋 Справочник АПК</span>
+        <span class="${btnPrimary}">📋 ${includeAll ? 'Инвентарные карты' : 'Справочник АПК'}</span>
       </div><div class="flex items-center justify-between mb-4 gap-2 flex-wrap">
-        <h2 class="font-display text-lg font-bold">Справочник АПК <span data-acc-count class="text-sm font-normal text-slate-500" aria-live="polite"></span></h2>
+        <h2 class="font-display text-lg font-bold">${includeAll ? 'Инвентарные карты АПК' : 'Справочник АПК'} <span data-acc-count class="text-sm font-normal text-slate-500" aria-live="polite"></span></h2>
         ${editable() ? '<button type="button" data-acc-add class="rounded-xl px-3.5 py-2 text-sm font-semibold bg-sky-500 hover:bg-sky-400 text-white shadow-lg shadow-sky-500/25 transition-all duration-300 hover:scale-[1.02]">+ АПК</button>' : ''}
       </div><div class="mb-3">
         <input id="accSearch" type="search" maxlength="200" autocomplete="off" class="w-full rounded-xl px-3.5 py-2.5 text-sm accent-ring transition-all duration-300" aria-label="Поиск по номеру АПК, бухгалтерскому названию или инвентарному номеру" placeholder="Поиск по номеру АПК, бухгалтерскому названию или инвентарному номеру">
@@ -113,7 +160,7 @@ const Accounting = (() => {
     root.querySelector('[data-acc-add]')?.addEventListener('click', choose);
     root.querySelector('[data-acc-export]').onclick = exportSelected;
     root.querySelector('[data-acc-clear]').onclick = () => { selected.clear(); syncSelection(); };
-    root.addEventListener('change', (e) => {
+    root.onchange = (e) => {
       if (e.target.matches('[data-acc-select-all]')) {
         const next = new Set(selected);
         rows.forEach((p) => e.target.checked ? next.add(p.id) : next.delete(p.id));
@@ -126,11 +173,33 @@ const Accounting = (() => {
         else toast('За один раз можно выгрузить до 5000 комплексов.', 'warn');
       } else return;
       syncSelection();
-    });
-    root.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-acc-open]');
-      if (b) open(b.dataset.accOpen);
-    });
+    };
+    root.onclick = (e) => {
+      const edit = e.target.closest('[data-acc-edit]');
+      if (edit) { open(edit.dataset.accEdit); return; }
+      const invOpen = e.target.closest('[data-inv-open]');
+      if (invOpen) {
+        const id = invOpen.dataset.invOpen;
+        InventoryCard.open(id, {
+          initial: inventoryCards.get(id),
+          onSaved: (saved) => { inventoryCards.set(id, saved); renderRows(); },
+        });
+        return;
+      }
+      const word = e.target.closest('[data-inv-word]');
+      if (word) { InventoryCard.exportWord(inventoryCards.get(word.dataset.invWord)); return; }
+      const retry = e.target.closest('[data-inv-retry]');
+      if (retry) { loadInventoryCard(retry.dataset.invRetry, true); return; }
+      const toggle = e.target.closest('[data-acc-toggle]');
+      if (toggle && !e.target.closest('input, label')) {
+        e.preventDefault();
+        e.stopPropagation();
+        const id = toggle.dataset.accToggle;
+        openedId = openedId === id ? '' : id;
+        renderRows();
+        if (openedId) loadInventoryCard(id);
+      }
+    };
     await load();
   }
 

@@ -27,25 +27,33 @@ const WH_STATUS = 'На складе';
 // Не всё на складе: у комплекса есть компонент, которого там нет.
 const whIsPartial = (p) => p.components.length > 0 && p.components_in_stock < p.components_total;
 
-// Вкладки страницы: прежние «Комплексы на складе» (компоненты на полке) и учёт оборудования по
-// серийным номерам (equipment.js / equipment_points.js / equipment_admin.js).
+// Структура раздела повторяет согласованный шаблон. Старые девять технических
+// экранов не потеряны: они собраны внутри восьми понятных пользователю разделов.
 const WH_TABS = [
-  { key: 'equipment', label: 'Оборудование', perm: 'equipment.view', render: () => renderEquipmentTab() },
-  { key: 'issue', label: 'Выдача и приём', perm: 'warehouse.edit', render: () => renderIssueTab() },
-  { key: 'complexes', label: 'Оборудование на комплексах', perm: 'equipment.view', render: () => renderComplexesTab() },
-  { key: 'shelf', label: 'Комплексы на складе', perm: 'warehouse.view', render: () => renderWarehousePage() },
-  { key: 'panels', label: 'Солнечные панели', perm: 'warehouse.view', render: () => renderPanelsTab() },
-  { key: 'import', label: 'Импорт из Excel', perm: 'warehouse.edit', render: () => renderImportTab() },
-  { key: 'history', label: 'История', perm: 'equipment.view', render: () => renderHistoryTab() },
-  { key: 'consumables', label: 'Расходные материалы', perm: 'warehouse.view', render: () => renderConsumablesTab() },
-  { key: 'reports', label: 'Отчёты и справочники', perm: 'warehouse.view', render: () => renderReportsTab() },
+  { key: 'stock', icon: '▦', label: 'Остатки', hint: 'Оборудование, комплексы и расходные материалы, которые сейчас числятся на складе.', perms: ['warehouse.view', 'equipment.view'], render: () => renderStockSection() },
+  { key: 'units', icon: '⌂', label: 'Комплексы и СЭС', accountingLabel: 'Инвентарные карты', hint: 'Комплексы, установленное оборудование, комплектность и солнечные панели.', perms: ['warehouse.view', 'equipment.view'], render: () => renderUnitsSection() },
+  { key: 'sims', icon: '▤', label: 'SIM-карты', hint: 'Единый реестр SIM-карт, их состояние и текущее местонахождение.', perm: 'equipment.view', render: () => renderSimsSection() },
+  { key: 'ops', icon: '↺', label: 'Журнал операций', hint: 'История движения оборудования и расходных материалов.', perm: 'equipment.view', render: () => renderOperationsSection() },
+  { key: 'issue', icon: '⇄', label: 'Выдачи и серийные номера', hint: 'Выдача оборудования монтёрам, приём снятого и возврат на склад.', perm: 'warehouse.edit', render: () => renderIssueSection() },
+  { key: 'visits', icon: '◆', label: 'Выезды', hint: 'Комплексы и их история выездов, а также импорт архивных записей.', perms: ['warehouse.view', 'equipment.view'], render: () => renderVisitsSection() },
+  { key: 'cat', icon: '◫', label: 'Номенклатура', hint: 'Категории, модели, состояния, дополнительные поля и расходные материалы.', perm: 'warehouse.edit', render: () => renderNomenclatureSection() },
+  { key: 'set', icon: '⚙', label: 'Настройки', hint: 'Отчёты, выгрузки и служебный импорт данных склада.', adminOnly: true, render: () => renderSettingsSection() },
 ];
-let whTab = 'equipment';
+let whTab = 'stock';
 try { const saved = localStorage.getItem('whTab'); if (WH_TABS.some((t) => t.key === saved)) whTab = saved; } catch { /* без localStorage — первая вкладка */ }
-const whTabsVisible = () => WH_TABS.filter((t) => !t.perm || can(t.perm));      // вкладки, на которые у роли есть право
+const whIsAccounting = () => can('accounting.view') && !can('warehouse.edit');
+const whTabsVisible = () => WH_TABS.filter((t) => {
+  if (whIsAccounting() && ['sims', 'ops', 'visits'].includes(t.key)) return false;
+  if (t.adminOnly) return can('admin.system.manage');
+  if (t.perm && !can(t.perm)) return false;
+  if (t.perms && !t.perms.some((p) => can(p))) return false;
+  return true;
+});
+
+const whTabLabel = (t) => whIsAccounting() && t.accountingLabel ? t.accountingLabel : t.label;
 
 function paintWhTabs() {
-  $('#whTabs').innerHTML = whTabsVisible().map((t) => `<button data-whtab="${t.key}" class="rounded-xl px-3.5 py-2 text-sm font-medium transition-colors whitespace-nowrap ${t.key === whTab ? 'bg-amber-500 text-white shadow-lg shadow-amber-500/25' : 'bg-slate-800/70 hover:bg-slate-700/70 text-slate-300 border border-slate-700'}">${esc(t.label)}</button>`).join('');
+  $('#whTabs').innerHTML = whTabsVisible().map((t) => `<button type="button" role="tab" aria-selected="${t.key === whTab}" title="${esc(t.hint)}" data-whtab="${t.key}" class="warehouse-tab ${t.key === whTab ? 'is-active' : ''}"><span class="warehouse-tab-icon" aria-hidden="true">${esc(t.icon)}</span><span>${esc(whTabLabel(t))}</span></button>`).join('');
   $('#whTabs').querySelectorAll('[data-whtab]').forEach((b) => { b.onclick = () => showWhTab(b.dataset.whtab); });
 }
 
@@ -54,8 +62,211 @@ async function showWhTab(key) {
   whTab = key;
   try { localStorage.setItem('whTab', key); } catch { /* не критично */ }
   paintWhTabs();
-  $('#content').innerHTML = '<p class="text-sm text-slate-500 lc-pulse">Данные загружаются…</p>';
+  $('#content').innerHTML = '<p class="warehouse-loading lc-pulse">Данные загружаются…</p>';
   await WH_TABS.find((t) => t.key === key).render();
+}
+
+const whSectionView = { stock: 'equipment', units: 'complexes', ops: 'equipment', visits: 'directory', cat: 'equipment' };
+
+function whSubnav(section, views) {
+  const active = whSectionView[section] || views[0].key;
+  const content = $('#content');
+  if (!content || whTab !== section) return;
+  content.insertAdjacentHTML('afterbegin', `<div class="warehouse-section-head">
+    <div><h2>${esc(whTabLabel(WH_TABS.find((t) => t.key === section)))}</h2><p>${esc(WH_TABS.find((t) => t.key === section).hint)}</p></div>
+    <div class="warehouse-subtabs">${views.map((v) => `<button type="button" data-whview="${v.key}" class="${v.key === active ? 'is-active' : ''}">${esc(v.label)}</button>`).join('')}</div>
+  </div>`);
+  content.querySelectorAll('[data-whview]').forEach((button) => {
+    button.onclick = () => { whSectionView[section] = button.dataset.whview; WH_TABS.find((t) => t.key === section).render(); };
+  });
+}
+
+async function whRenderView(section, views) {
+  const active = whSectionView[section] || views[0].key;
+  const view = views.find((v) => v.key === active) || views[0];
+  whSectionView[section] = view.key;
+  await view.render();
+  whSubnav(section, views);
+}
+
+async function renderStockSection() {
+  await whRenderView('stock', [
+    { key: 'equipment', label: 'Оборудование', render: renderEquipmentTab },
+    { key: 'shelf', label: 'Комплексы на складе', render: renderWarehousePage },
+    { key: 'consumables', label: 'Расходные материалы', render: renderConsumablesTab },
+  ]);
+}
+
+async function renderUnitsSection() {
+  if (whIsAccounting()) {
+    await renderAccountingCardsSection();
+    whPageHead('units');
+    return;
+  }
+  const views = [
+    { key: 'complexes', label: 'Комплексы', render: renderComplexesTab },
+    { key: 'panels', label: 'СЭС и солнечные панели', render: renderPanelsTab },
+  ];
+  if (can('accounting.view')) views.push({ key: 'accounting', label: 'Инвентарные карты', render: renderAccountingCardsSection });
+  await whRenderView('units', [
+    ...views,
+  ]);
+}
+
+async function renderAccountingCardsSection() {
+  $('#content').innerHTML = loadingHtml('Загружаю инвентарные карты…', 'text-sm text-slate-500 text-center py-8');
+  try { await Accounting.mount($('#content'), { includeAll: true }); }
+  catch (e) { $('#content').innerHTML = `<p class="text-sm text-rose-400">Не удалось загрузить инвентарные карты: ${esc(e.message)}</p>`; }
+}
+
+async function renderOperationsSection() {
+  await whRenderView('ops', [
+    { key: 'equipment', label: 'Оборудование', render: renderHistoryTab },
+    { key: 'consumables', label: 'Расходные материалы', render: renderConsumableHistorySection },
+  ]);
+}
+
+async function renderVisitsSection() {
+  await whRenderView('visits', [
+    { key: 'directory', label: 'Журнал выездов', render: renderVisitsDirectory },
+    { key: 'import', label: 'Импорт оборудования', render: renderImportTab },
+  ]);
+}
+
+async function renderNomenclatureSection() {
+  await whRenderView('cat', [
+    { key: 'equipment', label: 'Оборудование', render: renderEquipmentNomenclature },
+    { key: 'consumables', label: 'Расходные материалы', render: renderConsumablesTab },
+  ]);
+}
+
+function whPageHead(section, extra = '') {
+  const tabInfo = WH_TABS.find((t) => t.key === section);
+  const content = $('#content');
+  if (!tabInfo || !content || whTab !== section) return;
+  content.insertAdjacentHTML('afterbegin', `<div class="warehouse-section-head">
+    <div><h2>${esc(whTabLabel(tabInfo))}</h2><p>${esc(tabInfo.hint)}</p></div>${extra}
+  </div>`);
+}
+
+async function renderIssueSection() {
+  await renderIssueTab();
+  whPageHead('issue');
+}
+
+const whSims = { q: '', place: '', limit: 500 };
+
+async function renderSimsSection() {
+  $('#content').innerHTML = loadingHtml('Загружаю реестр SIM-карт…', 'text-sm text-slate-500 text-center py-8');
+  let meta; let page;
+  try {
+    meta = await eqLoadMeta();
+    const simCategory = meta.categories.find((c) => c.kind === 'sim' || /sim|сим/i.test(c.name));
+    if (!simCategory) {
+      $('#content').innerHTML = '<p class="text-sm text-slate-500 text-center py-8">Служебная категория SIM-карт ещё не создана.</p>';
+      whPageHead('sims');
+      return;
+    }
+    const query = new URLSearchParams({ category_id: String(simCategory.id), limit: String(whSims.limit) });
+    if (whSims.q) query.set('search', whSims.q);
+    if (whSims.place) query.set('place', whSims.place);
+    page = await Api.getPage('/api/equipment/items?' + query.toString());
+    const items = page.items;
+    const counts = {
+      stock: items.filter((i) => i.place === 'stock').length,
+      point: items.filter((i) => i.place === 'point').length,
+      person: items.filter((i) => i.place === 'person').length,
+      other: items.filter((i) => !['stock', 'point', 'person'].includes(i.place)).length,
+    };
+    $('#content').innerHTML = `<div class="warehouse-stats">
+      <div><b>${page.total}</b><span>SIM-карт в реестре</span></div>
+      <div><b>${counts.point}</b><span>установлено на комплексах</span></div>
+      <div><b>${counts.stock}</b><span>на складе</span></div>
+      <div><b>${counts.person + counts.other}</b><span>у монтёров или требуют проверки</span></div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+      <input id="simSearch" value="${esc(whSims.q)}" placeholder="Номер SIM, комплекс или монтёр…" class="${fieldCls} flex-1 min-w-[220px]">
+      <select id="simPlace" class="${fieldCls} !w-auto">${eqOptions(meta.places, 'key', 'label', whSims.place, 'Везде')}</select>
+      <button id="simComplexes" class="${btnGhost} !px-4">Комплексы</button>
+      <button id="simExport" class="${btnGhost} !px-4">Excel</button>
+    </div>
+    <div class="text-xs text-slate-500 mb-2">Показано ${items.length} из ${page.total}. Для установки, замены или исправления номера откройте карточку комплекса.</div>
+    <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-xs text-slate-400 border-b border-slate-700/60">
+      <th class="py-2 pr-3">Номер SIM</th><th class="py-2 pr-3">Модель / оператор</th><th class="py-2 pr-3">Состояние</th><th class="py-2 pr-3">Где находится</th><th class="py-2 pr-3">Дата</th><th></th>
+    </tr></thead><tbody>${items.map((it) => `<tr class="border-b border-slate-800/80 hover:bg-slate-800/30">
+      <td class="py-2 pr-3"><button data-simopen="${it.id}" class="font-semibold text-indigo-300 hover:underline">${esc(it.serial_number)}</button></td>
+      <td class="py-2 pr-3 text-xs">${esc(it.model_name || 'SIM-карта')}</td><td class="py-2 pr-3">${eqStatusBadge(it)}</td>
+      <td class="py-2 pr-3 text-xs">${eqWhere(it)}</td><td class="py-2 pr-3 text-xs text-slate-400">${esc(eqItemDate(it))}</td>
+      <td class="py-2 text-right"><button data-simopen="${it.id}" class="${btnGhost} !py-1 !px-2 text-xs">Открыть</button></td>
+    </tr>`).join('')}</tbody></table></div>
+    ${items.length ? '' : '<p class="text-sm text-slate-500 text-center py-8">SIM-карты не найдены</p>'}`;
+    $('#simSearch').oninput = eqDebounce(() => { whSims.q = $('#simSearch').value.trim(); renderSimsSection(); });
+    $('#simPlace').onchange = (e) => { whSims.place = e.target.value; renderSimsSection(); };
+    $('#simComplexes').onclick = () => { whSectionView.units = 'complexes'; showWhTab('units'); };
+    $('#simExport').onclick = () => downloadFile('/api/equipment/export/items.xlsx?' + query.toString()).catch((e) => alert(e.message));
+    $('#content').querySelectorAll('[data-simopen]').forEach((button) => { button.onclick = () => eqItemCard(+button.dataset.simopen); });
+  } catch (e) {
+    $('#content').innerHTML = `<p class="text-sm text-rose-400">Не удалось загрузить SIM-карты: ${esc(e.message)}</p>`;
+  }
+  whPageHead('sims');
+}
+
+async function renderConsumableHistorySection() {
+  $('#content').innerHTML = loadingHtml('Загружаю движения расходных материалов…', 'text-sm text-slate-500 text-center py-8');
+  try {
+    const rows = await Api.get('/api/consumables/history?limit=2000');
+    $('#content').innerHTML = rows.length ? `<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-xs text-slate-400 border-b border-slate-700/60">
+      <th class="py-2 pr-3">Дата</th><th class="py-2 pr-3">Операция</th><th class="py-2 pr-3">Материал</th><th class="py-2 pr-3">Количество</th><th class="py-2 pr-3">Сотрудник / комплекс</th><th>Примечание</th>
+    </tr></thead><tbody>${rows.map((r) => `<tr class="border-b border-slate-800/80">
+      <td class="py-2 pr-3 text-xs whitespace-nowrap">${esc(fmtDateTime(r.created_at, true))}</td><td class="py-2 pr-3">${esc(consumableActionLabels[r.action] || r.action)}</td>
+      <td class="py-2 pr-3 font-semibold">${esc(r.name)}</td><td class="py-2 pr-3">${r.quantity} ${esc(r.unit)}</td>
+      <td class="py-2 pr-3 text-xs">${esc(r.person_name || (r.point_id ? 'АПК ' + r.point_id : ''))}</td><td class="py-2 text-xs text-slate-400">${esc(r.note || '')}</td>
+    </tr>`).join('')}</tbody></table></div>` : '<p class="text-sm text-slate-500 text-center py-8">Движений пока нет</p>';
+  } catch (e) { $('#content').innerHTML = `<p class="text-sm text-rose-400">${esc(e.message)}</p>`; }
+}
+
+const whVisits = { q: '', limit: 200 };
+
+async function renderVisitsDirectory() {
+  $('#content').innerHTML = loadingHtml('Загружаю комплексы…', 'text-sm text-slate-500 text-center py-8');
+  const params = new URLSearchParams({ limit: String(whVisits.limit) });
+  if (whVisits.q) params.set('search', whVisits.q);
+  let page;
+  try { page = await Api.getPage('/api/points?' + params.toString()); }
+  catch (e) { $('#content').innerHTML = `<p class="text-sm text-rose-400">${esc(e.message)}</p>`; return; }
+  const points = page.items;
+  $('#content').innerHTML = `<div class="flex flex-wrap items-center gap-2 mb-3">
+    <input id="visitSearch" value="${esc(whVisits.q)}" placeholder="Номер комплекса, адрес или инвентарный номер…" class="${fieldCls} flex-1 min-w-[220px]">
+    ${can('reports.edit') ? '<button id="visitImportHistory" class="' + btnGhost + ' !px-4">Импорт истории из Excel</button>' : ''}
+  </div>
+  <div class="text-xs text-slate-500 mb-2">Показано ${points.length} из ${page.total}</div>
+  <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-xs text-slate-400 border-b border-slate-700/60">
+    <th class="py-2 pr-3">Комплекс</th><th class="py-2 pr-3">Инв. №</th><th class="py-2 pr-3">Адрес</th><th class="py-2 pr-3">Статус</th><th class="py-2 pr-3">Последний выезд</th><th></th>
+  </tr></thead><tbody>${points.map((p) => `<tr class="border-b border-slate-800/80 hover:bg-slate-800/30">
+    <td class="py-2 pr-3 font-semibold">${esc(p.id)}</td><td class="py-2 pr-3 text-xs">${esc(p.inventory_number || '')}</td><td class="py-2 pr-3 text-xs text-slate-400">${esc(p.address || '')}</td>
+    <td class="py-2 pr-3">${pointStatusBadge(p.status)}</td><td class="py-2 pr-3 text-xs">${p.last_visit ? `${esc(fmtDate(p.last_visit.created_at || p.last_visit.date || ''))}${p.last_visit.visit_type ? ' · ' + esc(p.last_visit.visit_type) : ''}` : '<span class="text-slate-500">нет данных</span>'}</td>
+    <td class="py-2 text-right"><button data-visitpoint="${esc(p.id)}" class="${btnGhost} !py-1 !px-2 text-xs">История</button></td>
+  </tr>`).join('')}</tbody></table></div>
+  ${points.length < page.total ? `<div class="text-center pt-3"><button id="visitMore" class="${btnGhost} text-xs">Показать ещё</button></div>` : ''}`;
+  $('#visitSearch').oninput = eqDebounce(() => { whVisits.q = $('#visitSearch').value.trim(); whVisits.limit = 200; renderVisitsSection(); });
+  $('#content').querySelectorAll('[data-visitpoint]').forEach((button) => { button.onclick = () => openVisitJournal(button.dataset.visitpoint); });
+  if ($('#visitMore')) $('#visitMore').onclick = () => { whVisits.limit += 200; renderVisitsSection(); };
+  if ($('#visitImportHistory')) $('#visitImportHistory').onclick = () => openVisitHistoryImport();
+}
+
+async function renderEquipmentNomenclature() {
+  $('#content').innerHTML = `<div class="grid md:grid-cols-2 gap-4 mb-5">
+    <section class="warehouse-card"><h3>Категории оборудования</h3><div id="dcCats"></div></section>
+    <section class="warehouse-card"><h3>Модели оборудования</h3><div id="dcModels"></div></section>
+  </div>
+  <section class="warehouse-card mb-5"><h3>Дополнительные поля оборудования</h3><p>IMEI, MAC-адрес, ICCID, гарантия, накладная и другие сведения, которые хранятся в карточке единицы.</p><div id="dcFields"></div></section>
+  <section class="warehouse-card"><h3>Состояния оборудования</h3><p>Состояния определяют, можно ли выдавать и устанавливать оборудование.</p><div id="dcStatuses"></div></section>`;
+  try { await paintDictionaries(); } catch (e) { $('#content').innerHTML = `<p class="text-sm text-rose-400">${esc(e.message)}</p>`; }
+}
+
+async function renderSettingsSection() {
+  await renderReportsTab();
+  whPageHead('set');
 }
 
 function close() {
@@ -133,7 +344,7 @@ async function renderWarehousePage() {
 
   const statusChips = [['all', `Все (${items.length})`], ['full', `На складе целиком (${items.filter((p) => !whIsPartial(p)).length})`], ['partial', `Частично (${items.filter(whIsPartial).length})`]];
   const compChips = whComponentChips(items);
-  const chipCls = (active) => `rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${active ? 'bg-amber-500 text-white' : 'bg-slate-800/70 hover:bg-slate-700/70 text-slate-300'}`;
+  const chipCls = (active) => `rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${active ? 'bg-indigo-500 text-white' : 'bg-slate-800/70 hover:bg-slate-700/70 text-slate-300'}`;
 
   $('#content').innerHTML = `
     <div class="flex flex-wrap items-center gap-2 mb-3">
@@ -376,7 +587,8 @@ async function importWarehouseFile(f) {
     if (r.components) lines.push(`Строк с компонентами: ${r.components}`);
     if (r.row_errors?.length) lines.push('', 'Ошибки:', ...r.row_errors.slice(0, 20));
     alert(lines.join('\n'));
-    await renderWarehousePage();
+    whSectionView.stock = 'shelf';
+    await renderStockSection();
   } catch (e) { alert('Не удалось импортировать файл: ' + e.message); }
 }
 $('#whImportFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importWarehouseFile(f); };
@@ -415,6 +627,7 @@ document.addEventListener('click', (e) => {
 });
 $('#changePwBtn').onclick = () => { $('#userMenu').classList.add('hidden'); changePasswordForm({ forced: false }); };
 $('#logoutBtn').onclick = async () => { await Api.post('/api/auth/logout', {}); window.location.href = '/login'; };
+$('#warehousePrintBtn').onclick = () => window.print();
 
 async function boot() {
   try {
@@ -422,20 +635,23 @@ async function boot() {
   } catch {
     return; // Api.get already redirects to /login on 401
   }
-  if (!canAny('warehouse.view', 'equipment.view')) { window.location.href = '/'; return; }
+  if (!canAny('warehouse.view', 'equipment.view', 'accounting.view')) { window.location.href = '/'; return; }
   initUserUi();
+  const roleLabel = $('#warehouseRoleLabel');
+  if (roleLabel) roleLabel.textContent = CURRENT_USER.role_name || userRoleLabel(CURRENT_USER);
   if (CURRENT_USER.must_change_password) changePasswordForm({ forced: true });
   await loadPointStatuses();
   const pointId = new URLSearchParams(location.search).get('point');
   if (pointId && can('equipment.view')) {
-    whTab = 'complexes';
+    whTab = 'units';
+    whSectionView.units = 'complexes';
     await showWhTab(whTab);
     await eqPointCard(pointId);
   } else await showWhTab(whTab);
-  // Live refresh, matching the calendar's 5s poll — only for the «Комплексы на складе» tab,
+  // Live refresh, matching the calendar's 5s poll — only for the «Комплексы на складе» view,
   // skipped while a modal is open (editing) or the search box has focus/unsent text.
   setInterval(() => {
-    if (whTab !== 'shelf' || editing || document.hidden || document.activeElement?.name === 'q') return;
+    if (whTab !== 'stock' || whSectionView.stock !== 'shelf' || editing || document.hidden || document.activeElement?.name === 'q') return;
     refreshWarehouseList().catch(() => {});
   }, 5000);
 }

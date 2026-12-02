@@ -1,0 +1,329 @@
+/* Corporate warehouse shell. The eight user-facing sections reuse the existing
+   warehouse/equipment APIs and operations without exposing their old technical tabs. */
+:root {
+  --wh-page: #0b1220;
+  --wh-surface: #111b2d;
+  --wh-surface-soft: #172338;
+  --wh-surface-muted: #1d2b43;
+  --wh-border: #2b3b55;
+  --wh-text: #e5edf7;
+  --wh-muted: #92a3ba;
+  --wh-header: #101d31;
+  --wh-header-soft: #1d3150;
+  --wh-accent: #3b82f6;
+  --wh-accent-strong: #2563eb;
+  --wh-accent-soft: rgba(59, 130, 246, .14);
+  --wh-shadow: 0 18px 45px rgba(2, 8, 23, .28);
+}
+
+:root[data-theme="light"] {
+  --wh-page: #f4f6f9;
+  --wh-surface: #ffffff;
+  --wh-surface-soft: #f8fafc;
+  --wh-surface-muted: #eef2f6;
+  --wh-border: #e3e8ef;
+  --wh-text: #1d2733;
+  --wh-muted: #64748b;
+  --wh-header: #15243b;
+  --wh-header-soft: #24385c;
+  --wh-accent: #1a56db;
+  --wh-accent-strong: #1748b7;
+  --wh-accent-soft: rgba(26, 86, 219, .10);
+  --wh-shadow: 0 12px 30px rgba(15, 23, 42, .10);
+}
+
+body.warehouse-page {
+  background: var(--wh-page);
+  color: var(--wh-text);
+  transition: background-color .2s ease, color .2s ease;
+}
+
+body.warehouse-page::before {
+  background: none !important;
+}
+
+.warehouse-shell {
+  width: min(1480px, 100%);
+  margin: 0 auto;
+  padding: 18px 22px 30px;
+}
+
+.warehouse-header {
+  min-height: 76px;
+  padding: 14px 20px;
+  border: 1px solid rgba(148, 163, 184, .16);
+  border-radius: 14px;
+  background: var(--wh-header);
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.warehouse-brand,
+.warehouse-header-controls,
+.warehouse-user-button {
+  display: flex;
+  align-items: center;
+}
+
+.warehouse-brand { gap: 12px; min-width: 250px; }
+.warehouse-brand-icon {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: #93c5fd;
+  background: rgba(59, 130, 246, .16);
+  border: 1px solid rgba(147, 197, 253, .25);
+}
+.warehouse-brand h1 { margin: 0; color: #fff; font-size: 18px; font-weight: 700; line-height: 1.25; }
+.warehouse-brand p { margin-top: 3px; color: #9db1cc; font-size: 12px; }
+.warehouse-header-controls { justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+.warehouse-access-mode {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding-right: 4px;
+  line-height: 1.15;
+}
+.warehouse-access-mode span { color: #8297b4; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
+.warehouse-access-mode strong { color: #dce8f6; font-size: 12px; font-weight: 600; }
+
+.warehouse-header-action,
+.warehouse-header-icon,
+.warehouse-user-button {
+  min-height: 36px;
+  border: 1px solid rgba(148, 163, 184, .16);
+  border-radius: 9px;
+  background: var(--wh-header-soft);
+  color: #dfe8f5;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color .15s ease, border-color .15s ease, transform .15s ease;
+}
+.warehouse-header-action { padding: 8px 12px; }
+.warehouse-header-icon { width: 36px; justify-content: center; display: grid; place-items: center; }
+.warehouse-user-button { padding: 8px 11px; gap: 7px; }
+.warehouse-header-action:hover,
+.warehouse-header-icon:hover,
+.warehouse-user-button:hover { background: #31517f; border-color: rgba(147, 197, 253, .28); transform: translateY(-1px); }
+
+.warehouse-user-menu {
+  border: 1px solid var(--wh-border);
+  background: var(--wh-surface);
+  color: var(--wh-text);
+}
+
+.warehouse-tabs {
+  margin-top: 12px;
+  padding: 7px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  border: 1px solid var(--wh-border);
+  border-radius: 13px;
+  background: var(--wh-surface);
+  scrollbar-width: thin;
+}
+
+.warehouse-tab {
+  min-height: 38px;
+  padding: 8px 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--wh-muted);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease;
+}
+.warehouse-tab:hover { color: var(--wh-text); background: var(--wh-surface-soft); }
+.warehouse-tab.is-active { color: var(--wh-accent); background: var(--wh-accent-soft); border-color: rgba(59, 130, 246, .18); }
+.warehouse-tab-icon { width: 15px; text-align: center; font-size: 13px; opacity: .9; }
+
+.warehouse-workspace {
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--wh-border);
+  border-radius: 14px;
+  background: var(--wh-surface);
+  box-shadow: var(--wh-shadow);
+}
+
+.warehouse-content { min-height: 430px; padding: 18px 20px 22px; background: var(--wh-surface); }
+.warehouse-loading { padding: 32px 0; color: var(--wh-muted); text-align: center; font-size: 13px; }
+
+.warehouse-section-head {
+  margin: -18px -20px 18px;
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--wh-border);
+  background: var(--wh-surface-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.warehouse-section-head h2 { margin: 0; color: var(--wh-text); font-size: 17px; font-weight: 750; }
+.warehouse-section-head p { margin: 3px 0 0; color: var(--wh-muted); font-size: 12px; line-height: 1.4; }
+.warehouse-subtabs { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.warehouse-subtabs button {
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid var(--wh-border);
+  border-radius: 8px;
+  background: var(--wh-surface);
+  color: var(--wh-muted);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.warehouse-subtabs button:hover { color: var(--wh-text); border-color: var(--wh-accent); }
+.warehouse-subtabs button.is-active { color: #fff; border-color: var(--wh-accent); background: var(--wh-accent); }
+
+.warehouse-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.warehouse-stats > div {
+  min-height: 76px;
+  padding: 12px 14px;
+  border: 1px solid var(--wh-border);
+  border-radius: 10px;
+  background: var(--wh-surface-soft);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.warehouse-stats b { color: var(--wh-text); font-size: 22px; line-height: 1.1; }
+.warehouse-stats span { margin-top: 5px; color: var(--wh-muted); font-size: 11px; line-height: 1.3; }
+
+.warehouse-card {
+  padding: 15px;
+  border: 1px solid var(--wh-border);
+  border-radius: 11px;
+  background: var(--wh-surface-soft);
+}
+.warehouse-card h3 { margin: 0 0 10px; color: var(--wh-text); font-size: 15px; font-weight: 700; }
+.warehouse-card > p { margin: -5px 0 12px; color: var(--wh-muted); font-size: 12px; line-height: 1.45; }
+
+/* Shared controls generated by warehouse.js, equipment*.js and consumables.js. */
+.warehouse-content :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  border-color: var(--wh-border) !important;
+  border-radius: 8px !important;
+  background: var(--wh-surface) !important;
+  color: var(--wh-text) !important;
+  box-shadow: none !important;
+}
+.warehouse-content :is(input, select, textarea):focus {
+  border-color: var(--wh-accent) !important;
+  outline: 2px solid rgba(59, 130, 246, .18) !important;
+  outline-offset: 0;
+}
+.warehouse-content :is(input, textarea)::placeholder { color: var(--wh-muted); opacity: .78; }
+
+.warehouse-content table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.warehouse-content table thead tr { background: var(--wh-surface-soft); }
+.warehouse-content table th {
+  padding: 9px 10px !important;
+  border-top: 1px solid var(--wh-border);
+  border-bottom: 1px solid var(--wh-border) !important;
+  color: var(--wh-muted) !important;
+  font-size: 11px !important;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .035em;
+}
+.warehouse-content table th:first-child { border-left: 1px solid var(--wh-border); border-radius: 9px 0 0 0; }
+.warehouse-content table th:last-child { border-right: 1px solid var(--wh-border); border-radius: 0 9px 0 0; }
+.warehouse-content table td { padding: 9px 10px !important; border-bottom-color: var(--wh-border) !important; vertical-align: middle; }
+.warehouse-content table tbody tr { transition: background-color .12s ease; }
+.warehouse-content table tbody tr:hover { background: var(--wh-surface-soft) !important; }
+
+.warehouse-content [class*="border-slate-7"] { border-color: var(--wh-border) !important; }
+.warehouse-content [class*="bg-slate-8"],
+.warehouse-content [class*="bg-slate-9"] { background-color: var(--wh-surface-soft) !important; }
+.warehouse-content .bg-indigo-500,
+.warehouse-content .bg-amber-500 { background-color: var(--wh-accent) !important; }
+.warehouse-content .text-indigo-300,
+.warehouse-content .text-amber-300 { color: var(--wh-accent) !important; }
+.warehouse-content .accent-indigo-500,
+.warehouse-content .accent-amber-500 { accent-color: var(--wh-accent) !important; }
+.warehouse-content button:not(:disabled) { transition: filter .15s ease, background-color .15s ease, transform .15s ease; }
+.warehouse-content button:not(:disabled):hover { filter: brightness(1.04); }
+.warehouse-content button:disabled { opacity: .48; cursor: not-allowed; }
+
+.warehouse-content > section,
+.warehouse-content > form[class*="border"],
+.warehouse-content details,
+.warehouse-content #consumablePeopleBox {
+  border-color: var(--wh-border) !important;
+  background: var(--wh-surface-soft) !important;
+  border-radius: 11px !important;
+}
+
+/* Modals keep their existing behaviour, only the warehouse visual language changes. */
+.warehouse-page #modal > div > div {
+  border: 1px solid var(--wh-border);
+  border-radius: 14px !important;
+  background: var(--wh-surface) !important;
+  color: var(--wh-text);
+  backdrop-filter: none;
+}
+.warehouse-page #modal :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  border-color: var(--wh-border) !important;
+  background: var(--wh-surface) !important;
+  color: var(--wh-text) !important;
+}
+
+@media (max-width: 900px) {
+  .warehouse-shell { padding: 12px; }
+  .warehouse-header { align-items: flex-start; flex-wrap: wrap; }
+  .warehouse-header-controls { width: 100%; justify-content: flex-start; }
+  .warehouse-access-mode { margin-right: auto; align-items: flex-start; }
+  .warehouse-tabs { border-radius: 11px; }
+  .warehouse-content { padding: 15px; }
+  .warehouse-section-head { margin: -15px -15px 15px; padding: 14px 15px; align-items: flex-start; flex-direction: column; }
+  .warehouse-subtabs { justify-content: flex-start; }
+  .warehouse-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 620px) {
+  .warehouse-brand { width: 100%; min-width: 0; }
+  .warehouse-brand > div:last-child { min-width: 0; }
+  .warehouse-brand p { max-width: none; }
+  .warehouse-access-mode { width: 100%; }
+  .warehouse-header-action { flex: 1 1 auto; text-align: center; }
+  .warehouse-header-controls > .relative { flex: 1 1 180px; min-width: 0; max-width: 100%; }
+  .warehouse-user-button { width: 100%; min-width: 0; max-width: 100%; }
+  .warehouse-user-button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .warehouse-content { padding: 12px; }
+  .warehouse-section-head { margin: -12px -12px 12px; padding: 13px 12px; }
+  .warehouse-stats { grid-template-columns: 1fr; }
+  .warehouse-content .flex.flex-wrap > :is(input, form).flex-1 {
+    flex-basis: 100%;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .warehouse-content table { min-width: 720px; }
+}
+
+@media print {
+  .warehouse-page { background: #fff !important; }
+  .warehouse-header-controls, .warehouse-tabs, .warehouse-subtabs { display: none !important; }
+  .warehouse-shell { width: 100%; padding: 0; }
+  .warehouse-header, .warehouse-workspace { box-shadow: none !important; }
+  .warehouse-content { min-height: 0; }
+}

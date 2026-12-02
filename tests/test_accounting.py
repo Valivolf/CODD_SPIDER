@@ -263,6 +263,62 @@ class AccountingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r.json()[0]["ip_address"], "192.0.2.1")
         self.assertEqual(await self.scalar("select value from point_category_field_values where point_id='A' and field_id=?", (self.fields["Контракт"],)), "Сохранить")
 
+    async def test_inventory_card_0504031_round_trip_permissions_and_conflict(self):
+        path = "/api/accounting/inventory-card?point_id=A"
+        first = await self.client.get(path)
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertFalse(first.json()["filled"])
+        self.assertEqual(first.json()["revision"], 0)
+        self.assertEqual(first.json()["point"]["inventory_number"], "00123")
+        empty = await self.client.put(path, json={"expected_revision": 0, "card": {}})
+        self.assertEqual(empty.status_code, 400, empty.text)
+        self.assertFalse((await self.client.get(path)).json()["filled"])
+
+        payload = {
+            "expected_revision": 0,
+            "card": {
+                "card_number": "0504031-7",
+                "full_name": "Система измерительная многоцелевая",
+                "object_type": "иное движимое",
+                "opening_date": "2026-11-30",
+                "initial_cost": "123456,78",
+                "short_characteristic": "Комплект АПК\nДиапазон измерений",
+                "filled_by_name": "Иванов И.И.",
+                "filled_by_position": "бухгалтер",
+            },
+        }
+        saved = await self.client.put(path, json=payload)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(saved.json()["revision"], 1)
+        self.assertEqual(saved.json()["updated_by"], "accounting")
+
+        loaded = await self.client.get(path)
+        self.assertTrue(loaded.json()["filled"])
+        self.assertEqual(loaded.json()["card"]["full_name"], payload["card"]["full_name"])
+        self.assertEqual(loaded.json()["card"]["short_characteristic"], payload["card"]["short_characteristic"])
+        self.assertEqual((await self.client.put(path, json=payload)).status_code, 409)
+
+        self.user = self.role("user", extra=("accounting.view",))
+        self.assertEqual((await self.client.get(path)).status_code, 200)
+        self.assertEqual((await self.client.put(path, json={**payload, "expected_revision": 1})).status_code, 403)
+        self.user = self.role("viewer")
+        self.assertEqual((await self.client.get(path)).status_code, 403)
+
+    async def test_inventory_card_moves_on_point_merge_and_conflicts_are_safe(self):
+        card = {"expected_revision": 0, "card": {"card_number": "B-1", "full_name": "Карточка Б"}}
+        self.assertEqual((await self.client.put("/api/accounting/inventory-card?point_id=B", json=card)).status_code, 200)
+        await point_merge.merge("A", ["B"])
+        moved = await self.client.get("/api/accounting/inventory-card?point_id=A")
+        self.assertEqual(moved.status_code, 200, moved.text)
+        self.assertEqual(moved.json()["card"]["card_number"], "B-1")
+
+        other = {"expected_revision": 0, "card": {"card_number": "C-2", "full_name": "Другая карточка"}}
+        self.assertEqual((await self.client.put("/api/accounting/inventory-card?point_id=C", json=other)).status_code, 200)
+        with self.assertRaisesRegex(ValueError, "0504031"):
+            await point_merge.merge("A", ["C"])
+        self.assertEqual(await self.scalar("select count(*) from points where id='C'"), 1)
+        self.assertEqual((await self.client.get("/api/accounting/inventory-card?point_id=C")).json()["card"]["card_number"], "C-2")
+
     async def test_schema_extension_repeatable_without_rewriting_values_or_roles(self):
         await self.save("A", {"Балансовая стоимость": "999999999999999999.01", "Инвентарный номер": "00005"})
         async with database.get_connection() as conn:

@@ -26,8 +26,7 @@ async function renderConsumablesTab() {
   consumablePersonId = consumablePeople.some((p) => String(p.id) === consumablePersonId) ? consumablePersonId : '';
   $('#content').innerHTML = `
     <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
-      <div><h2 class="font-display text-lg font-bold">Расходные материалы</h2>
-        <p class="text-xs text-slate-400">Остаток склада, выдача сотрудникам, установка на АПК и возврат считаются отдельно.</p></div>
+      <p class="text-xs text-slate-400">Остаток склада, выдача сотрудникам, установка на АПК и возврат считаются отдельно.</p>
     </div>
     ${can('warehouse.edit') ? `<form id="consumableAdd" class="rounded-xl border border-slate-700/50 bg-slate-800/30 p-3 flex flex-wrap items-end gap-2 mb-4">
       <label class="${labelCls} flex-1 min-w-[160px]">Наименование<input name="name" required maxlength="120" class="${fieldCls}" placeholder="Например, болт М6"></label>
