@@ -18,8 +18,9 @@ offline-out/
 **/.robot_api_key
 **/.secret_key
 **/.field_key
-AGENTS.md
 CLAUDE.md
+frontend/node_modules/
+frontend/dist/
 docs/compliance/
 docs/compliance.rar
 crm_project_images.tar
@@ -29,3 +30,9 @@ agent/resources/llama/*.zip
 *.exe
 *.pkg
 deploy.txt
+
+/tests
+/docs
+AGENTS.md
+ARCHITECTURE.md
+MIGRATION_PLAN.md

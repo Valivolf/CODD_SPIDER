@@ -3,11 +3,15 @@
 записью при нехватке места или остановке сервера копия не маскируется под хорошую. Результат проверки виден в «Состоянии системы»."""
 from __future__ import annotations
 
+import argparse
 import asyncio
 import logging
+import os
 import shutil
 import sqlite3
+import tempfile
 import time
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 
@@ -21,45 +25,53 @@ RECENT_EVERY = 6 * 3600
 RECENT_SLOTS = 4
 
 
-def _verify(path: Path) -> tuple[bool, str]:
-    con = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=30)
-    try:
+def _verify(path: Path, *, thorough: bool = False) -> tuple[bool, str]:
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)) as con:
         field_crypto.register_sqlite(con)
         con.create_function("pylower", 1, lambda v: v.lower() if isinstance(v, str) else v)
-        rows = [r[0] for r in con.execute("pragma quick_check(3)").fetchall()]
+        check = "pragma integrity_check(3)" if thorough else "pragma quick_check(3)"
+        rows = [r[0] for r in con.execute(check).fetchall()]
         con.execute("select count(*) from points").fetchone()
-    finally:
-        con.close()
+        if thorough and con.execute("pragma foreign_key_check").fetchone():
+            return False, "Нарушена ссылочная целостность"
     return rows == ["ok"], "; ".join(str(r) for r in rows)[:200]
 
 
-def _write_backup(target: Path) -> None:
-    """Копия через встроенный backup SQLite во временный файл → проверка → переименование. Не хватает места / сбой — временный файл удаляется, старые копии остаются."""
-    settings = get_settings()
-    tmp = target.with_name(target.name + ".part")
-    tmp.unlink(missing_ok=True)
+def write_snapshot(source: Path, target: Path, *, thorough: bool = False) -> None:
+    """Create and verify a standalone snapshot before replacing the target."""
+    if source.resolve() == target.resolve():
+        raise ValueError("Исходная база и путь копии должны различаться")
+    need = source.stat().st_size * 2
+    free = shutil.disk_usage(target.parent).free
+    if free < need:
+        raise OSError(f"на диске мало места для копии: свободно {free // 1_000_000} МБ, нужно около {need // 1_000_000} МБ")
+
+    fd, filename = tempfile.mkstemp(prefix=target.name + ".", suffix=".part", dir=target.parent)
+    os.close(fd)
+    tmp = Path(filename)
     try:
-        need = settings.db_path.stat().st_size * 2
-        free = shutil.disk_usage(settings.backup_dir).free
-        if free < need:
-            raise OSError(f"на диске мало места для копии: свободно {free // 1_000_000} МБ, нужно около {need // 1_000_000} МБ")
-        src = sqlite3.connect(settings.db_path)
-        try:
-            dest = sqlite3.connect(tmp)
-            try:
-                src.backup(dest)
-            finally:
-                dest.close()
-        finally:
-            src.close()
-        ok, detail = _verify(tmp)
-        runtime_state.set_fact("backup_verified", {"ok": ok, "detail": detail, "at": time.time(), "file": target.name})
+        with (
+            closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)) as src,
+            closing(sqlite3.connect(tmp)) as dest,
+        ):
+            src.backup(dest)
+            dest.execute("pragma journal_mode=delete").fetchone()
+        ok, detail = _verify(tmp, thorough=thorough)
         if not ok:
             raise sqlite3.DatabaseError(f"копия не прошла проверку: {detail}")
         tmp.replace(target)
+    finally:
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            tmp.with_name(tmp.name + suffix).unlink(missing_ok=True)
+
+
+def _write_backup(target: Path) -> None:
+    try:
+        write_snapshot(get_settings().db_path, target)
     except Exception:
-        tmp.unlink(missing_ok=True)
+        runtime_state.set_fact("backup_verified", {"ok": False, "detail": "Ошибка создания копии", "at": time.time(), "file": target.name})
         raise
+    runtime_state.set_fact("backup_verified", {"ok": True, "detail": "ok", "at": time.time(), "file": target.name})
 
 
 def _run_backup_sync() -> None:
@@ -96,3 +108,11 @@ async def daily_backup_loop() -> None:
         except Exception:  # noqa: BLE001 — never let the loop die
             logger.exception("Плановое резервное копирование завершилось ошибкой")
         await asyncio.sleep(1800)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Согласованный снимок SQLite перед обновлением")
+    parser.add_argument("source", type=Path)
+    parser.add_argument("target", type=Path)
+    args = parser.parse_args()
+    write_snapshot(args.source, args.target, thorough=True)

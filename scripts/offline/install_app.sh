@@ -18,6 +18,7 @@ if [ ! -f "$PROJECT/docker/docker-compose.yml" ]; then
   echo "Если проект лежит в другом месте: sudo bash install.sh /путь/к/проекту"
   exit 1
 fi
+PROJECT="$(cd "$PROJECT" && pwd -P)"
 docker info >/dev/null 2>&1 || { echo "Нет доступа к Docker. Запустите с правами: sudo bash install.sh"; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "Не найден «docker compose» (нужен Compose v2)."; exit 1; }
 
@@ -61,22 +62,41 @@ copy_robot_code() {
 echo "[1/5] Проверяю целостность файлов…"
 (cd "$HERE" && sha256sum -c SHA256SUMS)
 
-echo "[2/5] Копия базы на случай отката…"
+echo "[2/5] Загружаю образ приложения в Docker…"
+PREVIOUS_IMAGE="$(docker image inspect lan-calendar:latest --format '{{.Id}}' 2>/dev/null || true)"
+if [ -n "$PREVIOUS_IMAGE" ]; then
+  docker tag "$PREVIOUS_IMAGE" lan-calendar:previous
+fi
+gunzip -c "$HERE/lan-calendar.tar.gz" | docker load
+echo "      образ lan-calendar:latest создан: $(docker image inspect lan-calendar:latest --format '{{.Created}}' 2>/dev/null | cut -c1-19)"
+
+echo "[3/5] Проверенная копия базы на случай отката…"
 BACKUP=""
 if [ -f "$PROJECT/data/calendar.db" ]; then
-  mkdir -p "$PROJECT/backups"
-  cp "$PROJECT/data/calendar.db" "$PROJECT/backups/before-update-$STAMP.db"
-  BACKUP="$PROJECT/backups/before-update-$STAMP.db"
-  echo "      backups/before-update-$STAMP.db"
+  mkdir -m 700 -p "$PROJECT/backups"
+  backup_name="before-update-$STAMP.db"
+  backup_mounts=(
+    --mount "type=bind,source=$PROJECT/data,target=/app/data"
+    --mount "type=bind,source=$PROJECT/backups,target=/app/backups"
+  )
+  if [ -f "$PROJECT/.env" ]; then
+    backup_mounts+=(--mount "type=bind,source=$PROJECT/.env,target=/app/.env,readonly")
+  fi
+  # SQLite читает исходную БД в mode=ro. Каталог позволяет SQLite открыть WAL/SHM
+  # работающего приложения. Временный контейнер без сети не запускает FastAPI.
+  if ! docker run --rm --pull=never --network none "${backup_mounts[@]}" lan-calendar:latest \
+      python -m app.services.backup_service /app/data/calendar.db "/app/backups/$backup_name"; then
+    if [ -n "$PREVIOUS_IMAGE" ]; then
+      docker tag "$PREVIOUS_IMAGE" lan-calendar:latest
+    fi
+    echo "Не удалось создать проверенную копию. Работающие контейнеры не обновлены." >&2
+    exit 1
+  fi
+  BACKUP="$PROJECT/backups/$backup_name"
+  echo "      backups/$backup_name"
 fi
 # Сколько записей в базе сейчас (в работающем приложении) — после обновления проверим, что ничего не пропало.
 BEFORE="$(st_snapshot_counts)"
-
-echo "[3/5] Загружаю образ приложения в Docker…"
-# Прежний образ остаётся под именем :previous — по нему можно откатиться.
-docker tag lan-calendar:latest lan-calendar:previous 2>/dev/null || true
-gunzip -c "$HERE/lan-calendar.tar.gz" | docker load
-echo "      образ lan-calendar:latest создан: $(docker image inspect lan-calendar:latest --format '{{.Created}}' 2>/dev/null | cut -c1-19)"
 
 echo "[4/5] Обновляю файлы в папке docker/ (Dockerfile, compose, Caddy)…"
 caddy_changed=""       # изменились файлы ОБРАЗА Caddy (Dockerfile.caddy, entrypoint) — офлайн образ не пересобрать

@@ -7,13 +7,36 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 
-from app.core import stats_cache
+from app.core import accounting, permissions, stats_cache
 from app.core.dates import format_date
-from app.core.deps import require_password_ok
-from app.repositories import stats_repository
+from app.core.deps import require_perm
+from app.models.user import UserOut
+from app.repositories import dashboard_repository, stats_repository
 from app.services import excel_service
 
-router = APIRouter(prefix="/api/stats", tags=["stats"], dependencies=[Depends(require_password_ok)])
+_require_stats = require_perm("stats.view")
+router = APIRouter(prefix="/api/stats", tags=["stats"], dependencies=[Depends(_require_stats)])
+
+
+@router.get("/dashboard")
+async def dashboard(user: UserOut = Depends(_require_stats)):
+    """Keep record-level and operational blocks within their existing permissions."""
+    allowed = user.permissions
+    today = date.today()
+    include_attention = permissions.has(allowed, "points.view") and not accounting.is_accountant(user)
+    registry = await stats_cache.get_or_compute(
+        ("dashboard-registry", today, include_attention),
+        lambda: dashboard_repository.registry(today, include_attention=include_attention),
+    )
+    can_read_requests, _, _ = permissions.allowed("GET", "/api/notifications/pending-requests", allowed)
+    can_read_sims = permissions.has(allowed, "equipment.view") and not (
+        permissions.has(allowed, "accounting.view") and not permissions.has(allowed, "warehouse.edit")
+    )
+    return {
+        **registry,
+        "requests": await dashboard_repository.requests() if can_read_requests else None,
+        "sims": await dashboard_repository.sims() if can_read_sims else None,
+    }
 
 
 @router.get("/summary")
@@ -43,14 +66,18 @@ async def _compute_summary(date_from: str, date_to: str) -> dict:
 
 
 @router.get("/status-export")
-async def status_export():
+async def status_export(user: UserOut = Depends(_require_stats)):
     """«Выгрузка статусов АПК» — текущий срез (не зависит от периода на
     странице): лист «Сводка» как таблица «По категориям» на /stats, лист
     «Детально» — каждый комплекс со статусом, сколькими днями простоя, IP и
     адресом (см. excel_service.build_status_export)."""
+    points = await stats_repository.points_status_detail()
+    if not permissions.network_ok(user.permissions):
+        for point in points:
+            point["ip_address"] = ""
     out = excel_service.build_status_export(
         await stats_repository.category_status_matrix(),
-        await stats_repository.points_status_detail(),
+        points,
     )
     return StreamingResponse(
         out,

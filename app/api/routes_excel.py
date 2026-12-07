@@ -5,7 +5,9 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 
+from app.core import accounting
 from app.core.dates import format_date
 from app.core.day_selection import MAX_DAYS, describe_days, parse_days_param
 from app.core.warehouse import WAREHOUSE_PARTIAL_LABEL, WAREHOUSE_STATUS
@@ -176,6 +178,24 @@ async def download_yandex_points(
     items, _ = await points_repository.search_points(
         search, category_id, None, 0, uncategorized, status, sort, certificate
     )
+    return await _yandex_points_workbook(items)
+
+
+class YandexPointSelection(BaseModel):
+    point_ids: list[str] = Field(min_length=1, max_length=10000)
+
+
+@router.post("/yandex-points")
+async def selected_yandex_points(body: YandexPointSelection, user: UserOut = Depends(require_password_ok)):
+    if accounting.is_accountant(user) or not P.has(user.permissions, "points.view") or not P.has_any(
+        user.permissions, ("calendar.print", "maps.manage")
+    ):
+        raise HTTPException(403, "Нет права выгружать технический реестр для карты")
+    points = {point["id"]: point for point in await points_repository.list_points()}
+    return await _yandex_points_workbook([points[pid] for pid in dict.fromkeys(body.point_ids) if pid in points])
+
+
+async def _yandex_points_workbook(items: list[dict]):
     colors = {s["name"]: s["color"] for s in await point_statuses_repository.list_statuses()}
     content, exported, skipped = excel_service.build_yandex_points_export(items, colors)
     if not exported:

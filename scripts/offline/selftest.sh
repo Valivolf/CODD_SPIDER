@@ -110,6 +110,11 @@ st_selftest_app() {
     if [ -z "$mism" ]; then st_ok "в контейнере работает код этого пакета (сборка $(cat "$HERE/BUILD" 2>/dev/null))"
     else st_bad "в контейнере работает НЕ код этого пакета: $mism" \
       "cd $project/docker && sudo docker compose up -d --force-recreate --no-build lan-calendar codd-bot ; затем: sudo bash install.sh --check . Не помогло — убедиться, что запускаете install.sh из свежераспакованного архива (rm -rf ~/lan-calendar-app, tar xf нужного .tar), и прислать вывод"; fi
+    if grep -Fq '  frontend/dist/index.html' "$HERE/CODE.sha256"; then
+      code="$(st_http http://127.0.0.1:8000/app)"
+      if [ "$code" = "200" ]; then st_ok "React-пилот доступен по /app"
+      else st_bad "React-пилот не открывается по /app (код $code)" "Проверьте образ приложения и CODE.sha256"; fi
+    fi
   fi
 
   # Корневой сертификат Caddy для установки на компьютеры (ссылка «Сертификат сервера» на странице входа).

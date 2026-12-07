@@ -27,6 +27,7 @@ from app.api import (
     routes_bot_chat,
     routes_ai,
     routes_apk_groups,
+    routes_apk_registry,
     routes_point_files,
     routes_point_fields,
     routes_stat_counters,
@@ -104,6 +105,7 @@ from app.web import (
     routes_pages,
     routes_plan_print,
     routes_reports_page,
+    routes_spa,
     routes_stats_page,
     routes_warehouse_page,
 )
@@ -251,6 +253,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_system.router)
     app.include_router(routes_security.router)
     app.include_router(routes_pages.router)
+    app.include_router(routes_spa.router)
     app.include_router(routes_accounting_page.router)
     app.include_router(routes_warehouse_page.router)
     app.include_router(routes_apk_page.router)
@@ -279,6 +282,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_point_fields.router)
     app.include_router(routes_point_plans.router)
     app.include_router(routes_apk_groups.router)
+    app.include_router(routes_apk_registry.router)
     app.include_router(routes_point_files.router)
     app.include_router(routes_stat_counters.router)
     app.include_router(routes_ai_agents.agent_router)

@@ -1,3 +1,10 @@
+FROM node:22-bookworm-slim AS frontend-build
+WORKDIR /frontend
+COPY frontend/package*.json ./
+RUN if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+COPY frontend/ .
+RUN npm run build
+
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -20,6 +27,7 @@ COPY app ./app
 COPY bot ./bot
 COPY templates ./templates
 COPY static ./static
+COPY --from=frontend-build /frontend/dist ./frontend/dist
 
 RUN mkdir -p /app/data /app/backups
 

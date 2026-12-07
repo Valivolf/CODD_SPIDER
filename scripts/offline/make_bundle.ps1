@@ -128,7 +128,8 @@ gzip -3 -f "`$B/lan-calendar.tar"
 
 cd /app
 dirs=""
-for d in app bot static templates; do
+test -f frontend/dist/index.html
+for d in app bot static templates frontend/dist; do
   [ -d "`$d" ] && dirs="`$dirs `$d"
 done
 : > "`$B/CODE.sha256"

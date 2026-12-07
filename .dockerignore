@@ -7,3 +7,5 @@ backups
 .git
 scripts
 *.bat
+frontend/node_modules
+frontend/dist

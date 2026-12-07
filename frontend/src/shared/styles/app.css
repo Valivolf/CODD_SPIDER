@@ -1,0 +1,420 @@
+:root {
+  font-family: "Segoe UI", Arial, sans-serif;
+  color: #1c2733;
+  background: #f2f4f7;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+h1 {
+  margin: 0;
+  font-size: 25px;
+  line-height: 1.25;
+  font-weight: 650;
+  color: #17273b;
+}
+.spider-layout {
+  min-height: 100vh;
+}
+.spider-sider.ant-layout-sider {
+  background: #1f3a5f;
+  color: #fff;
+}
+.spider-sider .ant-layout-sider-children {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.spider-brand {
+  border-bottom: 1px solid rgb(255 255 255 / 15%);
+}
+.spider-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 18px 4px;
+}
+.spider-brand-row a {
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+.spider-toggle.ant-btn {
+  width: 18px;
+  height: 26px;
+  padding: 0;
+  color: #fff;
+}
+.spider-toggle.ant-btn:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 10%);
+}
+.spider-brand-subtitle {
+  padding: 0 18px 14px;
+  color: #c7d0de;
+  font-size: 12px;
+}
+.spider-sider nav {
+  flex: 1;
+  overflow: auto;
+  padding: 10px 0;
+}
+.spider-sider .ant-menu-item-group-title {
+  padding: 14px 20px 6px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+.spider-sider .ant-menu .ant-menu-item {
+  width: 100%;
+  padding-inline: 17px 20px !important;
+  border-left: 3px solid transparent;
+  font-size: 13.5px;
+}
+.spider-sider .ant-menu .ant-menu-item-selected {
+  border-left-color: #7fb3e8;
+  font-weight: 600;
+}
+.spider-sider .ant-menu .ant-menu-item .ant-menu-item-icon {
+  min-width: 18px;
+  opacity: 0.85;
+}
+.spider-sider .ant-menu-title-content a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.spider-nav-badge {
+  border-radius: 10px;
+  background: #3b82f6;
+  color: #fff;
+  padding: 1px 8px;
+  line-height: 16px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.spider-nav-badge.is-alert {
+  background: #ef4444;
+}
+.spider-account {
+  border-top: 1px solid rgb(255 255 255 / 15%);
+  padding: 12px 18px 16px;
+}
+.spider-organisation {
+  color: #b7c3d3;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.spider-user {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.spider-account-button.ant-btn {
+  padding: 5px 9px;
+  height: 33px;
+  justify-content: space-between;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 5px;
+  color: #fff;
+  background: #2c4f80;
+  font-size: 13px;
+}
+.spider-account-button.ant-btn:hover {
+  color: #fff;
+  border-color: #7fb3e8;
+  background: #2c4f80;
+}
+.spider-sider.ant-layout-sider-collapsed .spider-brand-row {
+  justify-content: center;
+  padding-inline: 0;
+}
+.spider-sider.ant-layout-sider-collapsed .ant-menu-item-group-title {
+  display: none;
+}
+.spider-sider.ant-layout-sider-collapsed .spider-account {
+  padding-inline: 8px;
+}
+.spider-sider.ant-layout-sider-collapsed .spider-account-button {
+  justify-content: center;
+}
+.spider-workspace {
+  min-width: 0;
+}
+.spider-content {
+  width: 100%;
+  padding: 16px 18px 40px;
+}
+.spider-content > .ant-alert {
+  margin-bottom: 14px;
+}
+
+.dashboard {
+  --dash-ink: #1c2333;
+  --dash-muted: #6b7386;
+  --dash-border: #e6e9f0;
+  color: var(--dash-ink);
+  background: #f4f6fa;
+  border: 1px solid #d7dde6;
+  border-radius: 6px;
+  min-height: max(620px, calc(100dvh - 60px));
+  line-height: 1.45;
+  container-type: inline-size;
+}
+.dashboard-inner {
+  max-width: 1500px;
+  margin-inline: auto;
+  padding: 16px;
+}
+.dashboard-heading {
+  padding: 8px 4px 12px;
+}
+.dashboard-heading h1 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.45;
+  color: var(--dash-ink);
+  font-weight: 700;
+}
+.dashboard-heading p {
+  margin: 2px 0 0;
+  color: var(--dash-muted);
+  font-size: 12px;
+}
+.dash-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.dash-tile.ant-card,
+.dash-block.ant-card {
+  border: 1px solid var(--dash-border);
+  border-radius: 14px;
+  color: var(--dash-ink);
+}
+.dash-tile.ant-card-hoverable:hover {
+  border-color: #4f46e5;
+  box-shadow: none;
+}
+.dash-tile .ant-card-body {
+  padding: 0;
+}
+.dash-tile .ant-card-body > :is(a, div) {
+  display: block;
+  padding: 12px 14px;
+  color: inherit;
+  border-radius: inherit;
+}
+.dash-tile strong {
+  display: block;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.dash-tile span {
+  display: block;
+  margin-top: 2px;
+  color: var(--dash-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.dash-block {
+  min-width: 0;
+}
+.dash-block .ant-card-body {
+  padding: 14px 16px;
+}
+.dash-block h2 {
+  margin: 0 0 10px;
+  color: var(--dash-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+.dash-bars,
+.dash-legend {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.dash-bars li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.dash-bar-label {
+  flex: 0 1 170px;
+  min-width: 74px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dash-bar-track {
+  flex: 1 0 42px;
+  height: 16px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #f1f2f5;
+}
+.dash-bar-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.dash-bar-count {
+  flex: 0 0 56px;
+  text-align: right;
+  color: var(--dash-muted);
+}
+.dash-segments {
+  display: flex;
+  overflow: hidden;
+  border-radius: 5px;
+  height: 18px;
+  margin: 4px 0 8px;
+  background: #f1f2f5;
+}
+.dash-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  color: var(--dash-muted);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.dash-legend span {
+  display: inline-block;
+  height: 10px;
+  width: 10px;
+  border-radius: 3px;
+  margin-right: 4px;
+  vertical-align: baseline;
+}
+.dash-note {
+  margin: 0 0 6px;
+  color: var(--dash-muted);
+  font-size: 12px;
+}
+.dash-table-scroll {
+  overflow-x: auto;
+}
+.dash-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.dash-table :is(th, td) {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--dash-border);
+  text-align: left;
+  vertical-align: top;
+}
+.dash-table th {
+  background: #f6f7fb;
+  color: var(--dash-muted);
+  font-size: 12px;
+  text-transform: uppercase;
+}
+.dash-table td:first-child {
+  font-family: ui-monospace, Consolas, monospace;
+}
+.dash-table td:last-child {
+  white-space: nowrap;
+}
+.dash-table .ant-btn {
+  height: 23px;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+.dash-table .ant-tag {
+  margin: 0;
+  font-size: 12px;
+}
+
+.auth-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.auth-card {
+  width: min(100%, 410px);
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #245ea5;
+  font-weight: 650;
+  margin-bottom: 15px;
+}
+.auth-brand span {
+  color: #526379;
+  font-weight: 500;
+}
+.auth-card h1 {
+  margin-bottom: 20px;
+}
+.auth-card .ant-alert {
+  margin-bottom: 12px;
+}
+.auth-legacy {
+  display: block;
+  text-align: center;
+  margin-top: 16px;
+}
+.request-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 0;
+}
+.standalone-state {
+  max-width: 540px;
+  margin: 14vh auto;
+  padding: 20px;
+}
+.standalone-state h1 {
+  margin-bottom: 12px;
+}
+
+@container (max-width: 900px) {
+  .dash-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .spider-content {
+    padding: 10px 8px 24px;
+  }
+  .dashboard-inner {
+    padding: 10px;
+  }
+  .spider-sider.ant-layout-sider:not(.ant-layout-sider-collapsed) {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 3;
+  }
+}

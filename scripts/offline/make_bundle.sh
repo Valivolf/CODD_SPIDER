@@ -38,7 +38,9 @@ make_app() {
   # контейнере, и сам говорит, если на сервере остался старый код (а не молча «обновляет» старым).
   echo "$APP_STAMP" > "$B/BUILD"
   find app bot static templates -type f ! -name '*.pyc' ! -path '*/__pycache__/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > "$B/CODE.sha256"
-  (cd "$B" && sha256sum lan-calendar.tar.gz docker/* robot/* selftest.sh BUILD CODE.sha256 > SHA256SUMS)
+  docker run --rm --pull=never --network none lan-calendar:latest sh -ec \
+    'test -f frontend/dist/index.html; find frontend/dist -type f -print0 | sort -z | xargs -0 sha256sum' >> "$B/CODE.sha256"
+  (cd "$B" && sha256sum lan-calendar.tar.gz docker/* robot/* install.sh selftest.sh BUILD CODE.sha256 > SHA256SUMS)
   tar -C "$OUT" -cf "$OUT/lan-calendar-app-$APP_STAMP.tar" lan-calendar-app
   ls -lh "$OUT/lan-calendar-app-$APP_STAMP.tar"
 }
