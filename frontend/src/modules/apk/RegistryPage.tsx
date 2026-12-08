@@ -24,6 +24,7 @@ import { useSearchParams } from "react-router-dom";
 import type { SessionUser } from "../auth/api";
 import { accessKey, can } from "../auth/session";
 import { request } from "../../shared/api/http";
+import { csvCell } from "../../shared/api/download";
 import { RequestError, RequestLoading } from "../../shared/ui/RequestState";
 import { downloadBlob, listPoints, type Point } from "./api";
 import {
@@ -70,12 +71,6 @@ const collator = new Intl.Collator("ru", {
   numeric: true,
   sensitivity: "base",
 });
-
-function csvCell(value: unknown) {
-  let text = String(value ?? "");
-  if (/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(text)) text = "'" + text;
-  return '"' + text.replaceAll('"', '""') + '"';
-}
 
 export function RegistryPage({ user }: { user: SessionUser }) {
   const { message } = App.useApp();
@@ -285,15 +280,27 @@ export function RegistryPage({ user }: { user: SessionUser }) {
       <div className="apk-wrap">
         <header className="apk-heading">
           <div>
-            <h1>ЦОДД · единый реестр АПК</h1>
-            <p>
-              {accounting
-                ? "Бухгалтерский реестр · ГКУ КК «ЦОДД»"
-                : "список и карта в одном разделе · фильтры применяются к обоим · ГКУ КК «ЦОДД»"}
-            </p>
+            <h1>Единый реестр АПК</h1>
+            <p>{accounting && "Бухгалтерский реестр · ГКУ КК «ЦОДД»"}</p>
           </div>
+          {canList && canCheck && (
+            <Space style={{ marginRight: 8 }}>
+              <Button
+                type={check ? "default" : "primary"}
+                onClick={() => update((p) => p.delete("tab"))}
+              >
+                Справочник АПК
+              </Button>
+              <Button
+                type={check ? "primary" : "default"}
+                onClick={() => update((p) => p.set("tab", "check"))}
+              >
+                Проверка
+              </Button>
+            </Space>
+          )}
           <Space wrap>
-            {!check &&
+            {!check ?
               (canEdit || (accounting && can(user, "accounting.edit"))) && (
                 <Button
                   type="primary"
@@ -302,31 +309,12 @@ export function RegistryPage({ user }: { user: SessionUser }) {
                 >
                   АПК
                 </Button>
+              ) : (
+                <></>
               )}
-            <Button
-              href="/apk"
-              title="Открыть действующую страницу с управлением подгруппами, планом и живыми картами"
-            >
-              Действующий реестр
-            </Button>
           </Space>
         </header>
-        {canList && canCheck && (
-          <Space className="apk-tabs">
-            <Button
-              type={check ? "default" : "primary"}
-              onClick={() => update((p) => p.delete("tab"))}
-            >
-              Справочник АПК
-            </Button>
-            <Button
-              type={check ? "primary" : "default"}
-              onClick={() => update((p) => p.set("tab", "check"))}
-            >
-              Проверка
-            </Button>
-          </Space>
-        )}
+
         {check ? (
           <RegistryCheck scope={scope} open={canList ? openPoint : undefined} />
         ) : (

@@ -3,6 +3,8 @@ import { Alert, Button, Checkbox, Input, Modal, Space, Upload } from "antd";
 import { useState } from "react";
 import { request } from "../../shared/api/http";
 import { RequestError } from "../../shared/ui/RequestState";
+import { invalidateSimData } from "../sim/api";
+import { verificationKey } from "../verification/api";
 import { downloadBlob, fileBody } from "./api";
 
 type ImportResult = {
@@ -13,6 +15,11 @@ type ImportResult = {
   warnings?: string[];
   errors?: string[];
   row_errors?: string[];
+  dry_run: boolean;
+  can_apply: boolean;
+  plan: string;
+  created_ids: string[];
+  updated_ids: string[];
 };
 
 export function ImportDialog({
@@ -23,14 +30,20 @@ export function ImportDialog({
   close: () => void;
 }) {
   const client = useQueryClient();
+  const [file, setFile] = useState<File>();
   const upload = useMutation({
-    mutationFn: (file: File) =>
-      request<ImportResult>("/api/excel/import", {
+    mutationFn: ({ file, plan }: { file: File; plan?: string }) =>
+      request<ImportResult>(`/api/excel/import?${plan ? `plan=${encodeURIComponent(plan)}` : "dry_run=true"}`, {
         method: "POST",
         body: fileBody(file),
       }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["apk", scope] }),
+    onSuccess: (result) => {
+      if (!result.dry_run && result.can_apply) {
+        return Promise.all([invalidateSimData(client, scope), client.invalidateQueries({ queryKey: verificationKey(scope) })]);
+      }
+    },
   });
+  const preview = upload.data?.dry_run ? upload.data : undefined;
   return (
     <Modal
       rootClassName="apk-modal"
@@ -47,18 +60,27 @@ export function ImportDialog({
           accept=".xlsx"
           showUploadList={false}
           beforeUpload={(file) => {
-            upload.mutate(file);
+            setFile(file);
+            upload.mutate({ file });
             return false;
           }}
         >
-          <Button type="primary" loading={upload.isPending}>
-            Загрузить Excel
+          <Button loading={upload.isPending}>
+            Проверить Excel
           </Button>
         </Upload>
+        {file && preview?.can_apply && (
+          <Button type="primary" disabled={upload.isPending} onClick={() => upload.mutate({ file, plan: preview.plan })}>
+            Применить изменения
+          </Button>
+        )}
       </Space>
       {upload.isError && <RequestError error={upload.error} />}
       {upload.data && (
         <div className="apk-import-result" role="status">
+          {upload.data.dry_run && <Alert type="info" message="Предпросмотр. Проверьте перечень АПК перед применением." />}
+          {!!upload.data.created_ids.length && <p>Новые АПК: {upload.data.created_ids.join(", ")}</p>}
+          {!!upload.data.updated_ids.length && <p>Изменяемые АПК: {upload.data.updated_ids.join(", ")}</p>}
           {Object.entries(upload.data)
             .filter(([, value]) => typeof value === "number")
             .map(([key, value]) => (

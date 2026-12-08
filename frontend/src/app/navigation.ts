@@ -14,21 +14,37 @@ import {
   UserRoundMinus,
   Wallet,
 } from "lucide-react";
+import type { SessionUser } from "../modules/auth/api";
+import { can } from "../modules/auth/session";
 
 export const registryPermissions = [
   "points.view",
   "check.use",
   "accounting.view",
 ];
-export const simPermissions = ["equipment.view"];
+export const simPermissions = ["equipment.view", "warehouse.view"];
 export const requestPermissions = ["notifications.view"];
+export const systemPermissions = ["admin.system", "admin.backup", "admin.settings", "admin.keys", "bot.toggle"];
+export const adminPermissions = ["admin.users", "people.edit", "admin.security", ...systemPermissions];
+
+export function canViewSimRegistry(user: SessionUser) {
+  return user.access.sim_registry;
+}
+
+export function canViewRequests(user: SessionUser) {
+  return user.access.requests;
+}
+
+export function canViewVerificationRegistry(user: SessionUser) {
+  return user.role !== "accounting" && can(user, "points.view");
+}
 
 type NavLink = {
   label: string;
   href: string;
   icon: typeof Activity;
   permissions: string[];
-  badge?: "points" | "sims" | "verification" | "requests";
+  badge?: "points" | "sims" | "verification" | "requests" | "notifications";
   react?: boolean;
 };
 
@@ -36,6 +52,8 @@ export const navigation: { label: string; links: NavLink[] }[] = [
   {
     label: "Мониторинг",
     links: [
+      { label: "Мониторинг АПК", href: "/monitoring", react: true, icon: Activity, permissions: ["monitoring.view"] },
+      { label: "Уведомления", href: "/notifications", react: true, icon: Bell, permissions: ["notifications.view"], badge: "notifications" },
       {
         label: "Дашборд",
         href: "/dashboard",
@@ -53,16 +71,18 @@ export const navigation: { label: string; links: NavLink[] }[] = [
       },
       {
         label: "Реестр SIM",
-        href: "/warehouse",
+        href: "/sim",
+        react: true,
         icon: CreditCard,
         permissions: simPermissions,
         badge: "sims",
       },
       {
         label: "Реестр поверок",
-        href: "/apk",
+        href: "/verifications",
+        react: true,
         icon: BadgeCheck,
-        permissions: registryPermissions,
+        permissions: ["points.view"],
         badge: "verification",
       },
     ],
@@ -70,15 +90,18 @@ export const navigation: { label: string; links: NavLink[] }[] = [
   {
     label: "Работа",
     links: [
+      { label: "Отсутствия", href: "/absences", react: true, icon: UserRoundMinus, permissions: ["absences.view"] },
       {
         label: "Календарь работ",
-        href: "/",
+        href: "/calendar",
+        react: true,
         icon: CalendarDays,
         permissions: ["calendar.view"],
       },
       {
         label: "Заявки и выезды",
-        href: "/notifications",
+        href: "/requests",
+        react: true,
         icon: Bell,
         permissions: requestPermissions,
         badge: "requests",
@@ -91,12 +114,14 @@ export const navigation: { label: string; links: NavLink[] }[] = [
       {
         label: "Склад",
         href: "/warehouse",
+        react: true,
         icon: Boxes,
         permissions: ["warehouse.view", "equipment.view"],
       },
       {
         label: "Бухгалтерия",
         href: "/accounting",
+        react: true,
         icon: Wallet,
         permissions: ["accounting.view"],
       },
@@ -108,6 +133,7 @@ export const navigation: { label: string; links: NavLink[] }[] = [
       {
         label: "Отчёты",
         href: "/reports",
+        react: true,
         icon: ClipboardList,
         permissions: ["reports.view"],
       },
@@ -118,27 +144,16 @@ export const navigation: { label: string; links: NavLink[] }[] = [
     links: [
       {
         label: "Пользователи и роли",
-        href: "/",
+        href: "/admin",
+        react: true,
         icon: UserRound,
-        permissions: ["admin.users"],
+        permissions: adminPermissions,
       },
     ],
   },
 ];
 
 export const additionalNavigation: NavLink[] = [
-  {
-    label: "Мониторинг АПК",
-    href: "/monitoring",
-    icon: Activity,
-    permissions: ["monitoring.view"],
-  },
-  {
-    label: "Отсутствия",
-    href: "/absences",
-    icon: UserRoundMinus,
-    permissions: ["absences.view"],
-  },
   {
     label: "Статистика и счётчики",
     href: "/stats",

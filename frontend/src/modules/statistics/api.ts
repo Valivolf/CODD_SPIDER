@@ -17,13 +17,16 @@ export interface DashboardData {
   connection: Partial<Record<Connection, number>>;
   types: Count[];
   verification: Partial<Record<Verification, number>>;
+  work_requests: { pending: number; processed: number; declined: number } | null;
   requests: { pending: number; processed: number; declined: number } | null;
   sims: {
     statuses: Count[];
     problem_count: number | null;
+    problem_statuses_configured?: boolean;
     attention: {
       id: number;
       point_id: string | null;
+      place_label?: string;
       serial_number: string;
       status: string;
     }[];

@@ -68,10 +68,10 @@ function previewNode(node: Node, key: number): ReactNode {
   );
 }
 
-function FilePreview({ file, scope }: { file: PointFile; scope: string }) {
-  const url = `/api/point-files/${file.id}/file`;
+function FilePreview({ file, scope, root }: { file: PointFile; scope: string; root: `/api/${string}` }) {
+  const url = `${root}/${file.id}/file`;
   const preview = useQuery({
-    queryKey: ["apk", scope, "preview", file.id],
+    queryKey: ["apk", scope, "preview", root, file.id],
     queryFn: ({ signal }) =>
       request<{
         kind: string;
@@ -79,7 +79,7 @@ function FilePreview({ file, scope }: { file: PointFile; scope: string }) {
         text?: string;
         note?: string;
         truncated?: boolean;
-      }>(`/api/point-files/${file.id}/preview`, { signal }),
+      }>(`${root}/${file.id}/preview`, { signal }),
     enabled: ["xlsx", "docx", "text"].includes(file.kind),
   });
   if (file.kind === "image")
@@ -122,25 +122,31 @@ export function Files({
   files,
   writable,
   removable,
+  cardId,
 }: {
   id: string;
   scope: string;
   files: PointFile[];
   writable: boolean;
   removable: boolean;
+  cardId?: number;
 }) {
   const client = useQueryClient();
   const [comment, setComment] = useState("");
   const [selected, setSelected] = useState<PointFile | null>(null);
-  const refresh = () =>
-    client.invalidateQueries({ queryKey: ["apk", scope, "card", id] });
+  const root = cardId === undefined ? "/api/point-files" : "/api/accounting/cards/files";
+  const uploadPath = cardId === undefined ? "/api/point-files" : `/api/accounting/cards/${cardId}/files` as const;
+  const refresh = async () => {
+    if (cardId === undefined) await client.invalidateQueries({ queryKey: ["apk", scope, "card", id] });
+    await client.invalidateQueries({ queryKey: ["accounting", scope] });
+  };
   const upload = useMutation({
     mutationFn: (files: File[]) =>
       Promise.allSettled(
         files.map((file) =>
-          request("/api/point-files", {
+          request(uploadPath, {
             method: "POST",
-            body: fileBody(file, { point_id: id, comment }),
+            body: fileBody(file, cardId === undefined ? { point_id: id, comment } : { comment }),
           }),
         ),
       ),
@@ -148,13 +154,13 @@ export function Files({
   });
   const remove = useMutation({
     mutationFn: (fileId: number) =>
-      request(`/api/point-files/${fileId}`, { method: "DELETE" }),
+      request(`${root}/${fileId}`, { method: "DELETE" }),
     onSuccess: refresh,
   });
   const failures =
     upload.data?.filter((item) => item.status === "rejected") || [];
   return (
-    <Block title="Документы и вложения">
+    <Block title={cardId === undefined ? "Документы и вложения АПК" : "Документы формы 0504031"}>
       {files.map((file) => (
         <div key={file.id} className="apk-file">
           <Button
@@ -170,7 +176,7 @@ export function Files({
             size="small"
             aria-label="Скачать"
             icon={<Download size={14} />}
-            href={`/api/point-files/${file.id}/file?download=1`}
+            href={`${root}/${file.id}/file?download=1`}
           />
           {removable && (
             <Popconfirm
@@ -224,7 +230,7 @@ export function Files({
         onCancel={() => setSelected(null)}
         destroyOnHidden
       >
-        {selected && <FilePreview file={selected} scope={scope} />}
+        {selected && <FilePreview file={selected} scope={scope} root={root} />}
       </Modal>
     </Block>
   );
@@ -235,14 +241,18 @@ export function Photos({
   scope,
   writable,
   removable,
+  taskId,
+  initialDate = currentDay(),
 }: {
   id: string;
   scope: string;
   writable: boolean;
   removable: boolean;
+  taskId?: string;
+  initialDate?: string;
 }) {
   const client = useQueryClient();
-  const [date, setDate] = useState(currentDay);
+  const [date, setDate] = useState(initialDate);
   const [all, setAll] = useState(false);
   const key = ["apk", scope, "photos", id];
   const photos = useQuery({
@@ -251,22 +261,29 @@ export function Photos({
       request<{
         days: {
           date: string;
-          photos: (PointPhoto & { imported?: boolean })[];
+          photos: (PointPhoto & { imported?: boolean; task_id?: string })[];
         }[];
       }>(`/api/monitoring/photos/point-items?${objectParam(id)}`, { signal }),
+    select: (data) => taskId ? { days: data.days.map((day) => ({
+      ...day, photos: day.photos.filter((photo) => photo.task_id === taskId),
+    })).filter((day) => day.photos.length > 0) } : data,
   });
+  const refresh = () => Promise.all([
+    client.invalidateQueries({ queryKey: key }),
+    client.invalidateQueries({ queryKey: ["monitoring", scope, "photos"] }),
+  ]);
   const upload = useMutation({
     mutationFn: (file: File) =>
       request("/api/monitoring/photos/upload", {
         method: "POST",
-        body: fileBody(file, { point_id: id, date }),
+        body: fileBody(file, { point_id: id, date, ...(taskId ? { task_id: taskId } : {}) }),
       }),
-    onSuccess: () => client.invalidateQueries({ queryKey: key }),
+    onSuccess: refresh,
   });
   const remove = useMutation({
     mutationFn: (photoId: number) =>
       request(`/api/monitoring/photos/${photoId}`, { method: "DELETE" }),
-    onSuccess: () => client.invalidateQueries({ queryKey: key }),
+    onSuccess: refresh,
   });
   const items = (list: (PointPhoto & { imported?: boolean })[]) => (
     <Image.PreviewGroup>
@@ -279,6 +296,7 @@ export function Photos({
               src={`/api/monitoring/photos/${photo.id}/file`}
               alt={`Фото АПК ${id}`}
             />
+            <Button type="link" size="small" href={`/api/monitoring/photos/${photo.id}/file?download=true`}>Скачать</Button>
             {removable && !photo.imported && (
               <Popconfirm
                 title="Удалить фото?"

@@ -3,8 +3,9 @@ import { Button, Card, Tag } from "antd";
 import { useEffect, type ReactNode } from "react";
 import {
   registryPermissions,
-  requestPermissions,
-  simPermissions,
+  canViewRequests,
+  canViewSimRegistry,
+  canViewVerificationRegistry,
 } from "../../app/navigation";
 import type { SessionUser } from "../auth/api";
 import { accessKey, can, clearPrivateData, sessionKey } from "../auth/session";
@@ -154,11 +155,12 @@ function DashboardBody({
   user: SessionUser;
 }) {
   const registryHref = can(user, ...registryPermissions) ? "/apk" : undefined;
+  const verificationHref = canViewVerificationRegistry(user) ? "/app/verifications" : undefined;
   const simHref =
-    data.sims && can(user, ...simPermissions) ? "/warehouse" : undefined;
+    data.sims && canViewSimRegistry(user) ? "/app/sim?status=problem" : undefined;
   const requestsHref =
-    data.requests && can(user, ...requestPermissions)
-      ? "/notifications"
+    data.work_requests && canViewRequests(user)
+      ? "/app/requests"
       : undefined;
   const cards = [
     { label: "Всего АПК", value: data.total, href: registryHref },
@@ -178,13 +180,13 @@ function DashboardBody({
       label: "Поверок просрочено",
       value: data.verification.overdue ?? 0,
       color: palette.red,
-      href: registryHref,
+      href: verificationHref && `${verificationHref}?status=overdue`,
     },
     {
       label: "Поверка ≤30 дн",
       value: data.verification.soon ?? 0,
       color: palette.yellow,
-      href: registryHref,
+      href: verificationHref && `${verificationHref}?status=soon`,
     },
     {
       label: "SIM с проблемами",
@@ -194,7 +196,7 @@ function DashboardBody({
     },
     {
       label: "Активных заявок",
-      value: data.requests?.pending,
+      value: data.work_requests?.pending,
       color: palette.indigo,
       href: requestsHref,
     },
@@ -203,18 +205,18 @@ function DashboardBody({
     ...linkStyle[key],
     count: data.connection[key] ?? 0,
   }));
-  const requests = data.requests && [
+  const requests = data.work_requests && [
     {
       label: "Ожидают решения",
-      count: data.requests.pending,
+      count: data.work_requests.pending,
       color: palette.red,
     },
     {
       label: "Обработаны",
-      count: data.requests.processed,
+      count: data.work_requests.processed,
       color: palette.green,
     },
-    { label: "Отклонены", count: data.requests.declined, color: palette.gray },
+    { label: "Отменены", count: data.work_requests.declined, color: palette.gray },
   ];
   const sims = data.sims?.statuses.map((row) => ({
     ...row,
@@ -235,15 +237,15 @@ function DashboardBody({
       issue: "поверка",
       tone: "orange",
       details: `просрочено на ${row.days_overdue} дн · до ${row.expires.split("-").reverse().join(".")}`,
-      href: registryHref,
+      href: verificationHref && `${verificationHref}?point=${encodeURIComponent(row.point_id)}`,
     })),
     ...(data.sims?.attention ?? []).map((row) => ({
       key: `sim-${row.id}`,
-      object: row.point_id || "склад",
+      object: row.point_id || row.place_label || "—",
       issue: "SIM",
       tone: "red",
       details: `${row.serial_number} · ${row.status}`,
-      href: simHref,
+      href: simHref && `${simHref}&item=${row.id}`,
     })),
   ];
 
@@ -308,9 +310,9 @@ function DashboardBody({
           ) : (
             <p className="dash-note">Нет доступа к реестру SIM.</p>
           )}
-          {data.sims && data.sims.problem_count === null && (
+          {data.sims && (data.sims.problem_count === null || data.sims.problem_statuses_configured === false) && (
             <p className="dash-note">
-              Учёт трафика и изъятия SIM оператором недоступен.
+              В справочнике настроены не все статусы для учёта трафика и изъятия SIM.
             </p>
           )}
         </Block>
@@ -377,10 +379,6 @@ export function DashboardPage({ user }: { user: SessionUser }) {
       <div className="dashboard-inner">
         <header className="dashboard-heading">
           <h1>Дашборд</h1>
-          <p>
-            Сводка по парку АПК, поверкам, SIM-картам и заявкам. Считается из
-            реестра в реальном времени.
-          </p>
         </header>
         {stats.isError ? (
           <RequestError

@@ -12,6 +12,9 @@ import {
 } from "antd";
 import { can } from "../auth/session";
 import type { SessionUser } from "../auth/api";
+import { invalidateSimData } from "../sim/api";
+import { verificationKey } from "../verification/api";
+import { refreshCalendar } from "../calendar/api";
 import { request } from "../../shared/api/http";
 import { RequestError } from "../../shared/ui/RequestState";
 import { currentDay, escId, pointApi, type Point } from "./api";
@@ -81,7 +84,7 @@ export function PointForm({
       });
     },
     onSuccess: async (saved) => {
-      await client.invalidateQueries({ queryKey: ["apk", scope] });
+      await Promise.all([invalidateSimData(client, scope), client.invalidateQueries({ queryKey: verificationKey(scope) })]);
       done(saved);
     },
   });
@@ -250,7 +253,7 @@ export function PlanForm({
             body: { ...values, point_ids: ids },
           }),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["apk", scope] });
+      await refreshCalendar(client, scope);
       done();
     },
   });
@@ -316,6 +319,7 @@ export function AssignmentForm({
   done: () => void;
   cancel: () => void;
 }) {
+  const client = useQueryClient();
   const [form] = Form.useForm();
   const date = Form.useWatch("date", form) || currentDay();
   const crews = useQuery({
@@ -354,6 +358,7 @@ export function AssignmentForm({
           },
         },
       ),
+    onSuccess: () => refreshCalendar(client, scope),
   });
   return (
     <Form
@@ -434,7 +439,7 @@ export function SimForm({
         body: values,
       }),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["apk", scope] });
+      await invalidateSimData(client, scope);
       close();
     },
   });

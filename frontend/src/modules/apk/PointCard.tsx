@@ -2,8 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Form, Input, Modal, Popconfirm, Space, Tag } from "antd";
 import { Copy, Eye, EyeOff, MapPin } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { canViewSimRegistry, canViewVerificationRegistry } from "../../app/navigation";
 import type { SessionUser } from "../auth/api";
 import { can } from "../auth/session";
+import { invalidateSimData } from "../sim/api";
+import { invalidateVerificationData, verificationKey } from "../verification/api";
 import { request } from "../../shared/api/http";
 import { RequestError, RequestLoading } from "../../shared/ui/RequestState";
 import {
@@ -24,6 +28,8 @@ import {
 import { Block, PlanForm, PointForm, SimForm } from "./PointForms";
 import { Files, Photos } from "./Attachments";
 import { InventoryForm } from "./InventoryForm";
+import { refreshAccounting, usePointInventory } from "../accounting/api";
+import { reportLink } from "../visits/api";
 
 const dateText = (date?: string) =>
   date ? date.slice(0, 10).split("-").reverse().join(".") : undefined;
@@ -66,7 +72,7 @@ function DetailFields({
         body: { values, expected_revision: fields[0]?.accounting_revision },
       }),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["apk", scope] });
+      await Promise.all([invalidateVerificationData(client, scope), refreshAccounting(client, scope)]);
       setEditing(false);
     },
   });
@@ -173,10 +179,13 @@ export function PointCard({
   const { message } = App.useApp();
   const account = user.role === "accounting";
   const edit = !account && can(user, "points.edit");
+  const canRequest = !account && can(user, "notifications.view") && can(user, "plans.edit", "calendar.edit");
+  const requestUrl = `/requests?new=1&point=${encodeURIComponent(id)}`;
   const canPlan = !account && can(user, "plans.edit", "calendar.edit");
   const [mode, setMode] = useState<"view" | "edit" | "plan">("view");
   const [password, setPassword] = useState(false);
   const [inventory, setInventory] = useState(false);
+  const pointInventory = usePointInventory(scope, id, can(user, "accounting.view"));
   const [simForm, setSimForm] = useState<"replace" | "fix" | null>(null);
   const fetchDetail = <T,>(
     kind: string,
@@ -234,7 +243,7 @@ export function PointCard({
   const remove = useMutation({
     mutationFn: () => request(pointApi(id), { method: "DELETE" }),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["apk", scope] });
+      await Promise.all([invalidateSimData(client, scope), client.invalidateQueries({ queryKey: verificationKey(scope) })]);
       close();
     },
   });
@@ -263,6 +272,10 @@ export function PointCard({
   const fieldValue = (pattern: RegExp) =>
     fields.data?.find((field) => pattern.test(field.name) && field.value)
       ?.value;
+  const metrologyValue = (pattern: RegExp) => {
+    const matches = fields.data?.filter((field) => !field.accounting_only && field.value && pattern.test(field.name.trim()));
+    return matches?.find((field) => field.category_id != null)?.value || matches?.[0]?.value;
+  };
   const link =
     point?.connection || (point?.status === "Работает" ? "online" : "unknown");
   const coordinate = point && hasCoordinates(point);
@@ -271,7 +284,7 @@ export function PointCard({
     mode === "edit" ? (
       `Редактирование · АПК ${id}`
     ) : mode === "plan" ? (
-      `Новая заявка · АПК ${id}`
+      `План выездов · АПК ${id}`
     ) : (
       <>
         {`АПК ${id}`}{" "}
@@ -327,11 +340,11 @@ export function PointCard({
             ) : (
               <>
                 <Space wrap className="apk-card-buttons">
+                  {canRequest && <Link className="ant-btn ant-btn-primary" to={requestUrl}>Создать заявку</Link>}
                   {canPlan && (
-                    <Button type="primary" onClick={() => setMode("plan")}>
-                      Создать заявку
-                    </Button>
+                    <Button onClick={() => setMode("plan")}>В план выездов</Button>
                   )}
+                  {!account && can(user, "calendar.view") && <Link to={`/calendar?point=${encodeURIComponent(id)}&view=list`}>Задания в календаре</Link>}
                   {edit && (
                     <Button type="primary" onClick={() => setMode("edit")}>
                       Редактировать
@@ -568,8 +581,18 @@ export function PointCard({
                     )}
                     {can(user, "accounting.view") && (
                       <Block title="Инвентарная карточка">
+                        {pointInventory.isError && <RequestError error={pointInventory.error} />}
+                        {pointInventory.data?.filled && <Values rows={[
+                          ["Номер формы 0504031", pointInventory.data.card.card_number],
+                          ["Инвентарный номер карточки", pointInventory.data.card.inventory_number],
+                          ["Полное наименование", pointInventory.data.card.full_name],
+                          ["Балансовая стоимость", pointInventory.data.card.book_value],
+                          ["МОЛ", pointInventory.data.card.responsible_person],
+                          ["Место нахождения", pointInventory.data.card.location],
+                          ["Состояние", pointInventory.data.card.condition],
+                        ].filter((entry) => Boolean(entry[1])) as [string, string][]} />}
                         <Button size="small" onClick={() => setInventory(true)}>
-                          Открыть форму 0504031
+                          {pointInventory.data?.filled ? "Открыть форму 0504031" : "Форма 0504031"}
                         </Button>
                       </Block>
                     )}
@@ -614,22 +637,27 @@ export function PointCard({
                               ],
                               [
                                 "Свидетельство №",
-                                fieldValue(
-                                  /номер свидетельства|свидетельство.*№/i,
+                                metrologyValue(
+                                  /номер свидетельства|№\s*свидетельства|свидетельство.*№/i,
                                 ),
                               ],
                               [
                                 "Дата свидетельства",
-                                fieldValue(/дата.*свидетельств/i),
+                                metrologyValue(/дата.*свидетельств/i),
                               ],
-                              ["ФГИС «Аршин»", fieldValue(/аршин/i)],
+                              ["ФГИС «Аршин»", metrologyValue(/аршин/i)],
                             ]}
                           />
+                          {canViewVerificationRegistry(user) && (
+                            <Link to={`/verifications?point=${encodeURIComponent(id)}`}>Открыть в реестре поверок</Link>
+                          )}
                         </Block>
                         <Block title="SIM-карты">
                           <Values
                             rows={[
-                              ["Номер", point.sim_number],
+                              ["Номер", point.sim_number && canViewSimRegistry(user) ? (
+                                <Link to={`/sim?serial=${encodeURIComponent(point.sim_number)}`}>{point.sim_number}</Link>
+                              ) : point.sim_number],
                               ["Состояние", point.sim_status],
                               [
                                 "Комплексы с общей SIM",
@@ -772,7 +800,7 @@ export function PointCard({
                               "Комментарий",
                             ]}
                             rows={visits.data.map((item) => [
-                              dateText(item.created_at),
+                              <Link to={reportLink(item.task_id)}>{dateText(item.created_at)}</Link>,
                               item.visit_type,
                               item.created_by,
                               item.outcome || item.result_status,
@@ -780,10 +808,10 @@ export function PointCard({
                             ])}
                           />
                         )}
+                        {canRequest && <Link to={requestUrl}>Создать заявку</Link>}
+                        {!account && can(user, "notifications.view") && <Link to={`/requests?tab=visits&q=${encodeURIComponent(id)}`}>Журнал выездов</Link>}
                         {canPlan && (
-                          <Button size="small" onClick={() => setMode("plan")}>
-                            Создать заявку
-                          </Button>
+                          <Button size="small" onClick={() => setMode("plan")}>В план выездов</Button>
                         )}
                       </Block>
                     )}
@@ -819,7 +847,7 @@ function History({
   rows,
 }: {
   headings: string[];
-  rows: (string | undefined)[][];
+  rows: ReactNode[][];
 }) {
   if (!rows.length) return <p className="apk-note">Записей пока нет.</p>;
   return (

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dropdown, Layout, Menu, type MenuProps } from "antd";
-import { ChevronDown, LogOut, Menu as MenuIcon } from "lucide-react";
+import { ChevronDown, KeyRound, LogOut, Menu as MenuIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import {
@@ -15,16 +15,22 @@ import {
   sessionKey,
 } from "../../modules/auth/session";
 import { RequestError, RequestLoading } from "../../shared/ui/RequestState";
+import { request } from "../../shared/api/http";
 import { useDashboard } from "../../modules/statistics/api";
-import { additionalNavigation, navigation } from "../navigation";
+import { PasswordDialog } from "../../modules/auth/PasswordDialog";
+import { additionalNavigation, canViewRequests, canViewSimRegistry, canViewVerificationRegistry, navigation } from "../navigation";
 
 export function AppLayout({ user }: { user: SessionUser }) {
   const [collapsed, setCollapsed] = useState(
     () => window.matchMedia("(max-width: 760px)").matches,
   );
   const [idleLocked, setIdleLocked] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const client = useQueryClient();
   const location = useLocation();
+  const pending = useQuery({ queryKey: ["notifications", accessKey(user), "pending"], enabled: can(user, "notifications.view"),
+    queryFn: ({ signal }) => request<{ verification: unknown[]; access: unknown[]; demontage: unknown[] }>("/api/notifications/pending-requests", { signal }),
+    refetchInterval: 10000 });
   const dashboardQuery = useDashboard(
     accessKey(user)!,
     can(user, "stats.view"),
@@ -56,8 +62,15 @@ export function AppLayout({ user }: { user: SessionUser }) {
       "touchstart",
     ];
     let activeAt = Date.now();
+    let sentAt = 0;
     const activity = () => {
-      activeAt = Date.now();
+      const now = Date.now();
+      if (now - activeAt >= idleMinutes * 60_000) return;
+      activeAt = now;
+      if (now - sentAt >= 10_000) {
+        sentAt = now;
+        void request("/api/auth/activity", { method: "POST" }).catch(() => undefined);
+      }
     };
     const check = () => {
       if (Date.now() - activeAt < idleMinutes * 60_000) return;
@@ -83,16 +96,18 @@ export function AppLayout({ user }: { user: SessionUser }) {
     points: dashboard?.total,
     sims: dashboard?.sims?.problem_count,
     verification: dashboard && (dashboard.verification.overdue ?? 0),
-    requests: dashboard?.requests?.pending,
+    requests: dashboard?.work_requests?.pending,
+    notifications: pending.data && Object.values(pending.data).reduce((total, items) => total + items.length, 0),
   };
-  const canSeeSims =
-    !can(user, "accounting.view") || can(user, "warehouse.edit");
+  const canSeeSims = canViewSimRegistry(user);
   const items: MenuProps["items"] = navigation.flatMap((group) => {
     const entries = group.links
       .filter(
         (link) =>
           can(user, ...link.permissions) &&
-          (link.badge !== "sims" || canSeeSims),
+          (link.badge !== "requests" || canViewRequests(user)) &&
+          (link.badge !== "sims" || canSeeSims) &&
+          (link.badge !== "verification" || canViewVerificationRegistry(user)),
       )
       .map((link) => {
         const count = link.badge ? badges[link.badge] : null;
@@ -104,7 +119,7 @@ export function AppLayout({ user }: { user: SessionUser }) {
             <Link to={link.href}>
               <span>{link.label}</span>
               {count != null && !collapsed && (
-                <span className="spider-nav-badge">{count}</span>
+                <span className={`spider-nav-badge ${link.badge === "sims" || link.badge === "verification" ? "is-alert" : ""}`}>{count}</span>
               )}
             </Link>
           ) : (
@@ -151,6 +166,12 @@ export function AppLayout({ user }: { user: SessionUser }) {
           { type: "divider" as const },
         ]
       : []),
+    {
+      key: "password",
+      label: "Сменить пароль",
+      icon: <KeyRound size={15} />,
+      onClick: () => setChangingPassword(true),
+    },
     {
       key: "logout",
       label: "Выйти",
@@ -209,13 +230,9 @@ export function AppLayout({ user }: { user: SessionUser }) {
             theme="dark"
             inlineCollapsed={collapsed}
             items={items}
-            selectedKeys={
-              location.pathname === "/dashboard"
-                ? ["Дашборд"]
-                : location.pathname === "/apk"
-                  ? ["Реестр АПК"]
-                  : []
-            }
+            selectedKeys={navigation.flatMap((group) => group.links)
+              .filter((link) => link.react && (location.pathname === link.href || location.pathname.startsWith(`${link.href}/`)))
+              .map((link) => link.label)}
           />
         </nav>
         <div className="spider-account">
@@ -258,6 +275,7 @@ export function AppLayout({ user }: { user: SessionUser }) {
             />
           )}
           <Outlet />
+          {changingPassword && <PasswordDialog close={() => setChangingPassword(false)} minimum={policy.data?.password_min_length} />}
         </Layout.Content>
       </Layout>
     </Layout>

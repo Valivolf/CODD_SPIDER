@@ -7,6 +7,7 @@ export interface SessionUser {
   role: string;
   role_name: string;
   permissions: string[];
+  access: Record<"sim_registry" | "requests" | "warehouse_history" | "warehouse_visits" | "inventory_edit", boolean>;
   must_change_password: boolean;
 }
 

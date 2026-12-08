@@ -41,6 +41,7 @@ export type Point = {
 
 export type DetailField = {
   id: number;
+  category_id: number | null;
   name: string;
   value: string;
   field_type: string;
@@ -112,14 +113,7 @@ export async function listPoints(accounting: boolean, signal: AbortSignal) {
   }
 }
 
-export function downloadBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
+export { downloadBlob } from "../../shared/api/download";
 
 export function fileBody(file: File, data: Record<string, string> = {}) {
   const body = new FormData();
